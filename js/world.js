@@ -1,0 +1,138 @@
+window.UNLaM = window.UNLaM || {};
+
+(function (ns) {
+  'use strict';
+
+  const M = ns.Maps;
+  const scenes = {};
+  const dynamicCache = {};
+  const directory = [];
+
+  function registerAll() {
+    const list = [
+      M.buildCampus(),
+      M.buildSector100(),
+      M.buildSector135Ing(),
+      M.buildSector200Magna(),
+      M.buildSector250Arq(),
+      M.buildSector220_300(),
+      M.buildSector300Econ(),
+      M.buildSector400Der(),
+      M.buildSector500Salud(),
+      M.buildSector600Com(),
+      M.buildSector700PB(),
+      M.buildSector700P2(),
+      M.buildSector700P3(),
+      M.buildPlantaAltaDeportes(),
+      M.buildBiblioteca(),
+      M.buildTeatro(),
+      M.buildAmericas(),
+      M.buildGimnasio(),
+      M.buildNatatorio(),
+      M.buildEnfermeria(),
+      M.buildCopiado(),
+      M.buildLabsAB(),
+      M.buildPoloTecnologico(),
+      M.buildRadio(),
+      M.buildSectorAdmin()
+    ];
+
+    list.forEach(function (map) {
+      scenes[map.id] = map;
+    });
+
+    buildDirectory();
+  }
+
+  function buildDirectory() {
+    directory.length = 0;
+
+    // Campus Entrada Principal
+    directory.push({
+      id: 'dir_entrada',
+      title: 'Entrada Principal (Florencio Varela)',
+      subtitle: 'Campus exterior · Spawn inicial',
+      category: 'building',
+      sceneId: 'campus_exterior',
+      x: 24, y: 108, dir: ns.DIR.UP,
+      campusZone: { x: 24, y: 108 }
+    });
+
+    const sectorIds = new Set([
+      'sector_100', 'sector_135_ing', 'sector_200_magna', 'sector_250_arq',
+      'sector_220_300', 'sector_300_econ', 'sector_400_der', 'sector_500_salud',
+      'sector_600_com', 'sector_700_pb', 'sector_700_p2', 'sector_700_p3',
+      'planta_alta_deportes'
+    ]);
+
+    Object.keys(scenes).forEach(function (sid) {
+      if (sid === 'campus_exterior') return;
+      const map = scenes[sid];
+      const isSector = sectorIds.has(sid);
+      const isLabBuilding = sid === 'labs_ab' || sid === 'polo_tecnologico';
+      directory.push({
+        id: 'scene_' + sid,
+        title: map.name,
+        subtitle: map.subtitle || 'Edificio UNLaM',
+        category: isLabBuilding ? 'lab' : (isSector ? 'sector' : 'building'),
+        sceneId: sid,
+        x: map.defaultSpawn.x,
+        y: map.defaultSpawn.y,
+        dir: map.defaultSpawn.dir,
+        campusZone: map.campusZone
+      });
+
+      // Indexar todas las puertas interiores (aulas, laboratorios, oficinas, estudios, etc.)
+      map.portals.forEach(function (p) {
+        if (p.targetScene !== 'dynamic_room' || !p.targetRoom) return;
+        const room = p.targetRoom;
+        if (room.type === 'restroom') return;
+        const isLab = room.type === 'computer_lab' || room.type === 'science_lab';
+        directory.push({
+          id: 'door_' + sid + '_' + room.id,
+          title: room.title,
+          subtitle: map.name + (room.type === 'computer_lab' ? ' · Laboratorio con PCs' : room.type === 'science_lab' ? ' · Lab. Ciencias' : ''),
+          category: isLab ? 'lab' : 'room',
+          sceneId: sid,
+          x: p.returnX !== undefined ? p.returnX : p.x,
+          y: p.returnY !== undefined ? p.returnY : p.y,
+          dir: p.returnDir !== undefined ? p.returnDir : ns.DIR.UP,
+          openRoom: room,
+          campusZone: map.campusZone
+        });
+      });
+    });
+  }
+
+  function getScene(id, roomSpec) {
+    if (id === 'dynamic_room' && roomSpec) {
+      const key = roomSpec.id || roomSpec.title;
+      if (!dynamicCache[key]) {
+        dynamicCache[key] = M.buildDynamicRoom(roomSpec);
+      }
+      return dynamicCache[key];
+    }
+    return scenes[id] || null;
+  }
+
+  function getAllStaticScenes() {
+    return scenes;
+  }
+
+  function getDirectory() {
+    return directory;
+  }
+
+  function getCampusMap() {
+    return scenes.campus_exterior;
+  }
+
+  registerAll();
+
+  ns.World = {
+    getScene,
+    getAllStaticScenes,
+    getDirectory,
+    getCampusMap
+  };
+})(window.UNLaM);

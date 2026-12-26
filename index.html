@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>UNLaM Adventures</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas" aria-label="UNLaM Adventures canvas"></canvas>
+
+    <!-- HUD Superior -->
+    <header id="hud" class="hidden" aria-label="Información del jugador">
+      <div class="hud-left">
+        <button id="hud-avatar-btn" class="hud-card hud-avatar-card" type="button" title="Editar personaje (C)">
+          <canvas id="hud-portrait" width="48" height="48"></canvas>
+          <div class="hud-identity">
+            <span id="hud-player-name" class="hud-name">Estudiante</span>
+            <span id="hud-location" class="hud-location">Entrada Principal · Florencio Varela</span>
+          </div>
+        </button>
+      </div>
+      <div class="hud-right">
+        <button id="btn-map" class="pixel-btn" type="button" title="Abrir mapa de la UNLaM (M)">
+          <span class="btn-icon">🗺</span>
+          <span class="btn-label">Mapa</span>
+          <kbd>M</kbd>
+        </button>
+        <button id="btn-char" class="pixel-btn" type="button" title="Personalizar personaje (C)">
+          <span class="btn-icon">👤</span>
+          <span class="btn-label">Personaje</span>
+          <kbd>C</kbd>
+        </button>
+        <button id="btn-sound" class="pixel-btn" type="button" title="Silenciar o activar sonido">
+          <span id="sound-icon" class="btn-icon">🔊</span>
+        </button>
+        <button id="btn-help" class="pixel-btn" type="button" title="Controles y ayuda (?)">
+          <span class="btn-icon">?</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Banner de ubicación estilo RPG -->
+    <div id="location-banner" class="hidden" aria-live="polite">
+      <div id="banner-title" class="banner-title"></div>
+      <div id="banner-subtitle" class="banner-subtitle"></div>
+    </div>
+
+    <!-- Prompt contextual inferior -->
+    <div id="interact-hint" class="hidden" aria-live="polite">
+      <kbd>E</kbd> <span id="interact-hint-text">Interactuar</span>
+    </div>
+
+    <!-- Caja de diálogo -->
+    <div id="dialogue-box" class="hidden" role="dialog" aria-live="polite">
+      <div id="dialogue-speaker" class="dialogue-speaker"></div>
+      <div id="dialogue-text" class="dialogue-text"></div>
+      <div class="dialogue-footer">
+        <span class="dialogue-tip">E / Espacio / Enter para continuar · Esc para cerrar</span>
+        <button id="dialogue-close" class="pixel-btn pixel-btn-sm pixel-btn-primary" type="button">OK</button>
+      </div>
+    </div>
+
+    <!-- Modal Creador de Personaje -->
+    <div id="creator-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="creator-title">
+      <div class="modal-panel creator-panel">
+        <div class="modal-header">
+          <div>
+            <h1 id="creator-title" class="game-title">UNLaM <span class="title-accent">Adventures</span></h1>
+            <p class="modal-subtitle">Armá tu estudiante pixel-art y recorré la Universidad Nacional de La Matanza</p>
+          </div>
+          <button id="creator-close-x" class="pixel-btn pixel-btn-sm hidden" type="button" aria-label="Cerrar">✕</button>
+        </div>
+
+        <div class="creator-body">
+          <!-- Preview -->
+          <div class="creator-preview-col">
+            <div class="preview-stage">
+              <canvas id="creator-preview" width="192" height="224"></canvas>
+            </div>
+            <div class="preview-controls">
+              <button id="preview-rot-left" class="pixel-btn pixel-btn-sm" type="button" title="Girar izquierda">◀</button>
+              <button id="preview-walk-toggle" class="pixel-btn pixel-btn-sm" type="button">Caminar</button>
+              <button id="preview-rot-right" class="pixel-btn pixel-btn-sm" type="button" title="Girar derecha">▶</button>
+            </div>
+            <div class="preview-dir-label" id="preview-dir-label">Frente</div>
+
+            <div class="creator-name-wrap">
+              <label for="char-name">Nombre</label>
+              <input id="char-name" class="pixel-input" type="text" maxlength="20" placeholder="Tu nombre" value="Estudiante" />
+            </div>
+
+            <div class="gender-row">
+              <button id="gender-male" class="pixel-btn gender-btn active" type="button">♂ Masculino</button>
+              <button id="gender-female" class="pixel-btn gender-btn" type="button">♀ Femenino</button>
+            </div>
+
+            <button id="btn-randomize" class="pixel-btn pixel-btn-block" type="button">🎲 Aleatorio</button>
+          </div>
+
+          <!-- Opciones de personalización -->
+          <div class="creator-options-col">
+            <div class="opt-group">
+              <div class="opt-label">Tono de piel</div>
+              <div id="opt-skin" class="swatch-row"></div>
+            </div>
+
+            <div class="opt-group">
+              <div class="opt-label">Estilo de pelo</div>
+              <div id="opt-hair-style" class="chip-row"></div>
+            </div>
+
+            <div class="opt-group">
+              <div class="opt-label">Color de pelo</div>
+              <div id="opt-hair-color" class="swatch-row"></div>
+            </div>
+
+            <div class="opt-group-split">
+              <div class="opt-group">
+                <div class="opt-label">Ojos</div>
+                <div id="opt-eye-color" class="swatch-row"></div>
+              </div>
+              <div class="opt-group">
+                <div class="opt-label">Anteojos</div>
+                <div id="opt-glasses" class="chip-row"></div>
+              </div>
+            </div>
+
+            <div class="opt-group-split">
+              <div class="opt-group">
+                <div class="opt-label">Vello facial</div>
+                <div id="opt-facial-hair" class="chip-row"></div>
+              </div>
+              <div class="opt-group">
+                <div class="opt-label">Facciones</div>
+                <div id="opt-cheek" class="chip-row"></div>
+              </div>
+            </div>
+
+            <div class="opt-group-split">
+              <div class="opt-group">
+                <div class="opt-label">Prenda superior</div>
+                <div id="opt-top-style" class="chip-row"></div>
+              </div>
+              <div class="opt-group">
+                <div class="opt-label">Color prenda</div>
+                <div id="opt-top-color" class="swatch-row"></div>
+              </div>
+            </div>
+
+            <div class="opt-group-split">
+              <div class="opt-group">
+                <div class="opt-label">Prenda inferior</div>
+                <div id="opt-bottom-style" class="chip-row"></div>
+              </div>
+              <div class="opt-group">
+                <div class="opt-label">Color inferior</div>
+                <div id="opt-bottom-color" class="swatch-row"></div>
+              </div>
+            </div>
+
+            <div class="opt-group-split">
+              <div class="opt-group">
+                <div class="opt-label">Mochila</div>
+                <div class="chip-row">
+                  <button id="opt-backpack-toggle" class="chip-btn active" type="button">Con mochila</button>
+                </div>
+              </div>
+              <div class="opt-group">
+                <div class="opt-label">Color mochila</div>
+                <div id="opt-backpack-color" class="swatch-row"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <div class="controls-mini">
+            Mover: <kbd>WASD</kbd>/<kbd>↑↓←→</kbd> · Correr: <kbd>Shift</kbd> · Interactuar: <kbd>E</kbd>/<kbd>Espacio</kbd> · Mapa: <kbd>M</kbd>
+          </div>
+          <button id="btn-start-game" class="pixel-btn pixel-btn-primary pixel-btn-lg" type="button">¡Entrar a la UNLaM!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Mapa Interactivo UNLaM -->
+    <div id="map-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="map-title">
+      <div class="modal-panel map-panel">
+        <div class="modal-header">
+          <div>
+            <h2 id="map-title" class="panel-title">Mapa del Campus · <span class="title-accent">UNLaM</span></h2>
+            <p class="modal-subtitle">Basado en la arquitectura de mapaunlam · Ubicación actual: <strong id="map-current-label">Entrada Principal</strong></p>
+          </div>
+          <button id="btn-map-close" class="pixel-btn pixel-btn-sm" type="button">Cerrar <kbd>M</kbd></button>
+        </div>
+
+        <div class="map-body">
+          <div class="map-canvas-col">
+            <canvas id="minimap-canvas" width="420" height="600"></canvas>
+            <div class="map-legend">
+              <span><i class="dot dot-you"></i> Estás acá</span>
+              <span><i class="dot dot-sel"></i> Seleccionado</span>
+              <span><i class="dot dot-lab"></i> Laboratorios</span>
+            </div>
+          </div>
+
+          <div class="map-side-col">
+            <div class="map-search-wrap">
+              <input id="map-search" class="pixel-input" type="text" placeholder="Buscá aula o lugar: 104, 131, lab, odonto, magna..." autocomplete="off" />
+            </div>
+            <div class="map-filter-tabs">
+              <button class="chip-btn active" data-filter="all" type="button">Todo</button>
+              <button class="chip-btn" data-filter="sector" type="button">Sectores</button>
+              <button class="chip-btn" data-filter="building" type="button">Edificios</button>
+              <button class="chip-btn" data-filter="lab" type="button">Labs PC</button>
+              <button class="chip-btn" data-filter="room" type="button">Aulas</button>
+            </div>
+            <div id="map-results" class="map-results" role="listbox"></div>
+            <div class="map-selected-bar">
+              <div id="map-selected-info" class="map-selected-info">Seleccioná un destino para viajar rápido o guiarte en el plano.</div>
+              <button id="btn-fast-travel" class="pixel-btn pixel-btn-primary" type="button" disabled>Ir rápido</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Controles -->
+    <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="modal-panel help-panel">
+        <div class="modal-header">
+          <h2 id="help-title" class="panel-title">Controles y <span class="title-accent">Guía</span></h2>
+          <button id="btn-help-close" class="pixel-btn pixel-btn-sm" type="button">✕</button>
+        </div>
+        <div class="help-body">
+          <ul class="help-list">
+            <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> — Caminar por el campus y edificios</li>
+            <li><kbd>Shift</kbd> — Correr más rápido</li>
+            <li><kbd>E</kbd> o <kbd>Espacio</kbd> — Hablar con estudiantes, leer carteles, mirar pizarrones o PCs</li>
+            <li><kbd>M</kbd> — Abrir mapa general y buscador con viaje rápido a aulas y laboratorios</li>
+            <li><kbd>C</kbd> — Editar tu personaje pixel-art en cualquier momento</li>
+            <li><kbd>Esc</kbd> — Cerrar ventanas o diálogos</li>
+          </ul>
+          <p class="help-note">
+            <strong>Tip:</strong> Caminá hacia cualquier puerta o escalera para entrar automáticamente.
+            Las puertas <strong>cyan</strong> son laboratorios con computadoras o ciencias; las puertas <strong>de madera</strong> son aulas convencionales con sillas y pizarra.
+          </p>
+        </div>
+        <div class="modal-footer">
+          <span></span>
+          <button id="btn-help-ok" class="pixel-btn pixel-btn-primary" type="button">¡Entendido!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Controles táctiles (solo pantallas táctiles / móviles) -->
+    <div id="touch-controls" class="hidden" aria-label="Controles táctiles">
+      <div class="dpad">
+        <button data-dir="up" class="dpad-btn dpad-up" type="button">▲</button>
+        <button data-dir="left" class="dpad-btn dpad-left" type="button">◀</button>
+        <button data-dir="right" class="dpad-btn dpad-right" type="button">▶</button>
+        <button data-dir="down" class="dpad-btn dpad-down" type="button">▼</button>
+      </div>
+      <div class="touch-actions">
+        <button id="touch-run" class="touch-action-btn" type="button">Correr</button>
+        <button id="touch-interact" class="touch-action-btn touch-primary" type="button">E</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts clásicos bajo window.UNLaM (funciona con file:// y con server.js) -->
+  <script src="js/constants.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/character.js"></script>
+  <script src="js/tiles.js"></script>
+  <script src="js/maps/map_helpers.js"></script>
+  <script src="js/maps/campus.js"></script>
+  <script src="js/maps/sectors_south.js"></script>
+  <script src="js/maps/sectors_mid_north.js"></script>
+  <script src="js/maps/special_buildings.js"></script>
+  <script src="js/maps/room_templates.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
