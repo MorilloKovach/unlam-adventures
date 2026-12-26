@@ -412,7 +412,7 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       targetScene: 'sector_100',
       doors: [
         { x: 39, y: 105, targetScene: 'sector_100', targetX: 11, targetY: 18, targetDir: DIR.UP, label: '100s' },
-        { x: 32, y: 100, targetScene: 'sector_100', targetX: 2, targetY: 10, targetDir: DIR.RIGHT, label: '100s Oeste' }
+        { x: 32, y: 100, targetScene: 'sector_100', targetX: 1, targetY: 16, targetDir: DIR.RIGHT, label: '100s Oeste' }
       ]
     });
 

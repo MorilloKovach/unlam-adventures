@@ -534,6 +534,10 @@ window.UNLaM = window.UNLaM || {};
         const typing = tag === 'INPUT' || tag === 'TEXTAREA';
 
         if (dialogueOpen && (e.code === 'Escape' || e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter')) {
+          if (e.repeat) {
+            e.preventDefault();
+            return true;
+          }
           e.preventDefault();
           closeDialogue();
           return true;

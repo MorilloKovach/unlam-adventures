@@ -129,7 +129,7 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
 
     // Salidas al campus
     H.addExitDoor(map, 11, h - 1, 'campus_exterior', 39, 106, DIR.DOWN, 'SALIR CAMPUS');
-    H.addExitDoor(map, 0, 10, 'campus_exterior', 31, 100, DIR.LEFT, 'SALIR');
+    H.addExitDoor(map, 0, 16, 'campus_exterior', 31, 100, DIR.LEFT, 'SALIR');
 
     H.addNPC(map, {
       x: 10, y: 16, name: 'Bedelía 100s', role: 'staff', activity: '📋 Informes',

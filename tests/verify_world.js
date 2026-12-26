@@ -101,9 +101,16 @@ sceneIds.forEach(function (sid) {
   }
   checkNPCs(map, sid);
 
-  // 2 & 3. Verificar portales y spawns destino
+  // 2 & 3. Verificar portales duplicados en la misma coordenada y spawns destino
+  const seenPortals = new Set();
   map.portals.forEach(function (p) {
     totalPortals++;
+    const pk = p.x + ',' + p.y;
+    if (seenPortals.has(pk)) {
+      fail(sid + ': portales duplicados en (' + pk + ') (label=' + p.label + ')');
+    } else {
+      seenPortals.add(pk);
+    }
     if (p.useReturn) return;
     if (p.targetScene === 'dynamic_room') {
       dynamicRoomCount++;

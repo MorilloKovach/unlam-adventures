@@ -159,29 +159,45 @@ window.UNLaM = window.UNLaM || {};
       }
     }
 
+    function getFootBox(px, py, pad) {
+      const p = pad || 0;
+      return {
+        l: px + 6 - p,
+        r: px + TILE - 7 + p,
+        t: py + 14 - p,
+        b: py + TILE - 2 + p
+      };
+    }
+
+    function rectsOverlap(a, b) {
+      return a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+    }
+
     function canStandAt(px, py) {
       // Hitbox compacta en los pies del personaje para caminar suave por puertas de 1 tile
-      const left = px + 6;
-      const right = px + TILE - 7;
-      const top = py + 14;
-      const bottom = py + TILE - 2;
+      const nextBox = getFootBox(px, py, 0);
       const corners = [
-        [left, top],
-        [right, top],
-        [left, bottom],
-        [right, bottom]
+        [nextBox.l, nextBox.t],
+        [nextBox.r, nextBox.t],
+        [nextBox.l, nextBox.b],
+        [nextBox.r, nextBox.b]
       ];
       for (let i = 0; i < corners.length; i++) {
         const tx = Math.floor(corners[i][0] / TILE);
         const ty = Math.floor(corners[i][1] / TILE);
         if (!H.isTileWalkable(currentScene, tx, ty)) return false;
-        // Colisión con NPCs
-        for (let n = 0; n < currentScene.npcs.length; n++) {
-          const npc = currentScene.npcs[n];
-          const nx = npc.px !== undefined ? Math.round(npc.px / TILE) : npc.x;
-          const ny = npc.py !== undefined ? Math.round(npc.py / TILE) : npc.y;
-          if (nx === tx && ny === ty) return false;
-        }
+      }
+
+      // Colisión AABB en píxeles con NPCs + regla anti-deadlock:
+      // si el jugador ya estaba solapado con ese NPC, permitirle salir libremente.
+      const curBox = getFootBox(player.x, player.y, 0);
+      for (let n = 0; n < currentScene.npcs.length; n++) {
+        const npc = currentScene.npcs[n];
+        const nx = npc.px !== undefined ? npc.px : npc.x * TILE;
+        const ny = npc.py !== undefined ? npc.py : npc.y * TILE;
+        const npcBox = getFootBox(nx, ny, 0);
+        if (rectsOverlap(curBox, npcBox)) continue;
+        if (rectsOverlap(nextBox, npcBox)) return false;
       }
       return true;
     }
@@ -242,18 +258,33 @@ window.UNLaM = window.UNLaM || {};
         [tp.tx, tp.ty - 1]
       ];
 
+      // Priorizar NPCs cercanos en píxeles (primero frente al jugador, luego radio cómodo)
+      const pCx = player.x + TILE / 2;
+      const pCy = player.y + TILE * 0.65;
+      const fwdCx = pCx + fwd[0] * TILE * 0.85;
+      const fwdCy = pCy + fwd[1] * TILE * 0.85;
+      let bestNpc = null;
+      let bestScore = Infinity;
+      for (let n = 0; n < currentScene.npcs.length; n++) {
+        const npc = currentScene.npcs[n];
+        const nCx = (npc.px !== undefined ? npc.px : npc.x * TILE) + TILE / 2;
+        const nCy = (npc.py !== undefined ? npc.py : npc.y * TILE) + TILE * 0.65;
+        const distPlayer = Math.hypot(nCx - pCx, nCy - pCy);
+        if (distPlayer > TILE * 1.35) continue;
+        const distFwd = Math.hypot(nCx - fwdCx, nCy - fwdCy);
+        const score = distFwd < TILE * 0.85 ? distFwd : distPlayer + TILE;
+        if (score < bestScore) {
+          bestScore = score;
+          bestNpc = npc;
+        }
+      }
+      if (bestNpc) {
+        return { speaker: bestNpc.name, text: bestNpc.dialog, hint: 'Hablar con ' + bestNpc.name, npc: bestNpc };
+      }
+
       for (let i = 0; i < targets.length; i++) {
         const tx = targets[i][0];
         const ty = targets[i][1];
-        // NPC
-        for (let n = 0; n < currentScene.npcs.length; n++) {
-          const npc = currentScene.npcs[n];
-          const nx = npc.px !== undefined ? Math.round(npc.px / TILE) : npc.x;
-          const ny = npc.py !== undefined ? Math.round(npc.py / TILE) : npc.y;
-          if (nx === tx && ny === ty) {
-            return { speaker: npc.name, text: npc.dialog, hint: 'Hablar con ' + npc.name, npc };
-          }
-        }
         // Sign invisible sobre tile
         for (let s = 0; s < currentScene.signs.length; s++) {
           const sign = currentScene.signs[s];
@@ -347,9 +378,8 @@ window.UNLaM = window.UNLaM || {};
         const npx = npc.px + mx;
         const npy = npc.py + my;
 
-        // Detenerse si el jugador está justo en el camino
-        const pDist = Math.hypot(player.x - npx, player.y - npy);
-        if (pDist < TILE * 0.78) {
+        // Detenerse antes de invadir la hitbox del jugador (margen AABB de 2px)
+        if (rectsOverlap(getFootBox(npx, npy, 2), getFootBox(player.x, player.y, 0))) {
           npc.frame = 0;
           continue;
         }
@@ -643,7 +673,7 @@ window.UNLaM = window.UNLaM || {};
     function onKeyDown(e) {
       keys[e.code] = true;
       if (cb.onKey && cb.onKey(e)) return;
-      if (!inputLocked && (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter')) {
+      if (!e.repeat && !inputLocked && (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter')) {
         if (triggerInteract()) {
           e.preventDefault();
         }
