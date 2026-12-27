@@ -13,15 +13,61 @@
     <!-- HUD Superior -->
     <header id="hud" class="hidden" aria-label="Información del jugador">
       <div class="hud-left">
-        <button id="hud-avatar-btn" class="hud-card hud-avatar-card" type="button" title="Editar personaje (C)">
-          <canvas id="hud-portrait" width="48" height="48"></canvas>
-          <div class="hud-identity">
-            <span id="hud-player-name" class="hud-name">Estudiante</span>
-            <span id="hud-location" class="hud-location">Entrada Principal · Florencio Varela</span>
+        <div class="hud-left-stack">
+          <div class="hud-top-row">
+            <button id="hud-avatar-btn" class="hud-card hud-avatar-card" type="button" title="Editar personaje (C)">
+              <canvas id="hud-portrait" width="48" height="48"></canvas>
+              <div class="hud-identity">
+                <span id="hud-player-name" class="hud-name">Estudiante</span>
+                <span id="hud-location" class="hud-location">Mi Departamento</span>
+              </div>
+            </button>
+            <div id="hud-clock" class="hud-clock" aria-label="Reloj del juego">
+              <span id="hud-clock-icon" class="clock-icon">🌙</span>
+              <div class="clock-info">
+                <span id="hud-clock-time" class="clock-time">05:00</span>
+                <span id="hud-clock-day" class="clock-day">Día 1 · Madrugada</span>
+              </div>
+              <button id="btn-clock-speed" class="pixel-btn pixel-btn-sm clock-speed-btn" type="button" title="Cambiar velocidad del tiempo">1x</button>
+            </div>
           </div>
-        </button>
+          <div id="hud-needs" class="hud-needs" aria-label="Necesidades y dinero">
+            <div class="need-chip" id="need-hunger-wrap" title="Hambre">
+              <span>🍔</span>
+              <div class="need-bar"><div id="bar-hunger" class="need-fill"></div></div>
+              <span id="val-hunger" class="need-val">100</span>
+            </div>
+            <div class="need-chip" id="need-energy-wrap" title="Sueño / Energía">
+              <span>⚡</span>
+              <div class="need-bar"><div id="bar-energy" class="need-fill"></div></div>
+              <span id="val-energy" class="need-val">100</span>
+            </div>
+            <div class="need-chip" id="need-bladder-wrap" title="Baño">
+              <span>🚽</span>
+              <div class="need-bar"><div id="bar-bladder" class="need-fill"></div></div>
+              <span id="val-bladder" class="need-val">100</span>
+            </div>
+            <div class="money-chip" title="Dinero disponible">
+              <span>💵</span>
+              <span id="hud-money">$12.000</span>
+            </div>
+          </div>
+          <button id="hud-course" class="hud-course" type="button" title="Ver libreta de ingreso (L)">
+            <span id="hud-course-text">📐 Ingreso Ing.: Matemática · 0/16 · Aula 134 (DIIT)</span>
+          </button>
+        </div>
       </div>
       <div class="hud-right">
+        <button id="btn-academics" class="pixel-btn" type="button" title="Abrir libreta universitaria (L)">
+          <span class="btn-icon">📘</span>
+          <span class="btn-label">Libreta</span>
+          <kbd>L</kbd>
+        </button>
+        <button id="btn-bag" class="pixel-btn" type="button" title="Abrir mochila (I)">
+          <span class="btn-icon">🎒</span>
+          <span class="btn-label">Mochila</span>
+          <kbd>I</kbd>
+        </button>
         <button id="btn-map" class="pixel-btn" type="button" title="Abrir mapa de la UNLaM (M)">
           <span class="btn-icon">🗺</span>
           <span class="btn-label">Mapa</span>
@@ -226,6 +272,117 @@
       </div>
     </div>
 
+    <!-- Modal Decisión del Departamento -->
+    <div id="home-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="home-title">
+      <div class="modal-panel home-panel">
+        <div class="modal-header">
+          <div>
+            <h2 id="home-title" class="panel-title">🏠 Mi <span class="title-accent">Departamento</span></h2>
+            <p id="home-subtitle" class="modal-subtitle">Son las 05:00 · Día 1</p>
+          </div>
+          <button id="btn-home-close" class="pixel-btn pixel-btn-sm" type="button">✕</button>
+        </div>
+        <div class="home-body">
+          <p id="home-status" class="home-status">¿Querés tomar el colectivo hacia la UNLaM o quedarte un rato en casa?</p>
+          <div class="home-actions">
+            <button id="btn-home-leave" class="pixel-btn pixel-btn-primary pixel-btn-block" type="button">🚌 Tomar colectivo a la UNLaM (~40 min)</button>
+            <button id="btn-home-wait" class="pixel-btn pixel-btn-block" type="button">⏩ Pasar 1 hora en el depto</button>
+            <button id="btn-home-sleep" class="pixel-btn pixel-btn-block" type="button">😴 Dormir hasta mañana (05:00)</button>
+            <button id="btn-home-sleep-class" class="pixel-btn pixel-btn-block hidden" type="button">📅 Dormir hasta próximo día de clase (05:00)</button>
+            <button id="btn-home-stay" class="pixel-btn pixel-btn-block" type="button">Quedarse en el departamento</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Biblioteca (Potenciar habilidades de la carrera) -->
+    <div id="study-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="study-title">
+      <div class="modal-panel shop-panel">
+        <div class="modal-header">
+          <div>
+            <h2 id="study-title" class="panel-title">📚 Biblioteca · <span class="title-accent">Estudiar</span></h2>
+            <p id="study-subtitle" class="modal-subtitle">Potenciá tus habilidades del Ingreso de Ingeniería</p>
+          </div>
+          <button id="btn-study-close" class="pixel-btn pixel-btn-sm" type="button">✕</button>
+        </div>
+        <div class="shop-balance-bar">
+          <span id="study-estimate">Sesión de hasta 3h (-60% hambre/sueño/baño)</span>
+          <span id="study-feedback" class="shop-feedback"></span>
+        </div>
+        <div id="study-items" class="shop-items"></div>
+      </div>
+    </div>
+
+    <!-- Modal Libreta Universitaria -->
+    <div id="academics-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="academics-title">
+      <div class="modal-panel bag-panel">
+        <div class="modal-header">
+          <div>
+            <h2 id="academics-title" class="panel-title">📘 Libreta <span class="title-accent">Universitaria</span></h2>
+            <p id="academics-career" class="modal-subtitle">Ingreso Pre-Universitario · Ingeniería (DIIT)</p>
+          </div>
+          <button id="btn-academics-close" class="pixel-btn pixel-btn-sm" type="button">✕</button>
+        </div>
+        <div class="bag-body">
+          <div id="academics-list" class="shop-items" style="padding:0; max-height:none"></div>
+          <p class="help-note" style="margin-top:6px">
+            <strong>Regla:</strong> 16 clases por materia en orden (<strong>Matemática → Geometría → Seminario</strong>), 1 por día de <strong>08:00 a 12:00</strong> cada 3 días. Máximo <strong>4 faltas</strong> (con 5 quedás inhabilitado). En Biblioteca estudiás hasta <strong>3h</strong> (-60% hambre/sueño/baño).
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Examen Interactivo -->
+    <div id="exam-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="exam-title">
+      <div class="modal-panel exam-panel">
+        <div class="modal-header">
+          <div>
+            <h2 id="exam-title" class="panel-title">📝 Examen</h2>
+            <p id="exam-subtitle" class="modal-subtitle">Ingreso Ingeniería · DIIT</p>
+          </div>
+          <div id="exam-timer" class="exam-timer">60s</div>
+        </div>
+        <div id="exam-late-banner" class="exam-late-banner hidden"></div>
+        <div class="exam-body" id="exam-body"></div>
+      </div>
+    </div>
+
+    <!-- Modal Tienda (Buffet / El Mástil) -->
+    <div id="shop-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+      <div class="modal-panel shop-panel">
+        <div class="modal-header">
+          <div>
+            <h2 id="shop-title" class="panel-title">Buffet UNLaM</h2>
+            <p id="shop-subtitle" class="modal-subtitle">Elegí qué comprar</p>
+          </div>
+          <button id="btn-shop-close" class="pixel-btn pixel-btn-sm" type="button">✕</button>
+        </div>
+        <div class="shop-balance-bar">
+          <span>Tu dinero: <strong id="shop-money" class="title-accent">$12.000</strong></span>
+          <span id="shop-feedback" class="shop-feedback"></span>
+        </div>
+        <div id="shop-items" class="shop-items"></div>
+      </div>
+    </div>
+
+    <!-- Modal Mochila -->
+    <div id="bag-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bag-title">
+      <div class="modal-panel bag-panel">
+        <div class="modal-header">
+          <div>
+            <h2 id="bag-title" class="panel-title">🎒 Tu <span class="title-accent">Mochila</span></h2>
+            <p id="bag-money" class="modal-subtitle">Dinero: $12.000</p>
+          </div>
+          <button id="btn-bag-close" class="pixel-btn pixel-btn-sm" type="button">✕</button>
+        </div>
+        <div class="bag-body">
+          <div class="bag-stats" id="bag-stats"></div>
+          <div class="opt-label" style="margin-top:6px">Apuntes y útiles comprados</div>
+          <div id="bag-items" class="bag-items"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- Modal Controles -->
     <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
       <div class="modal-panel help-panel">
@@ -237,14 +394,15 @@
           <ul class="help-list">
             <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> — Caminar por el campus y edificios</li>
             <li><kbd>Shift</kbd> — Correr más rápido</li>
-            <li><kbd>E</kbd> o <kbd>Espacio</kbd> — Hablar con estudiantes, leer carteles, mirar pizarrones o PCs</li>
-            <li><kbd>M</kbd> — Abrir mapa general y buscador con viaje rápido a aulas y laboratorios</li>
+            <li><kbd>E</kbd> o <kbd>Espacio</kbd> — Hablar, cursar clase/examen, estudiar en Biblioteca, comprar o usar baño</li>
+            <li><kbd>L</kbd> — Abrir tu libreta del ingreso (Matemática, Geometría, Seminario)</li>
+            <li><kbd>I</kbd> — Abrir tu mochila (dinero, estado y apuntes comprados)</li>
+            <li><kbd>M</kbd> — Abrir mapa general y buscador con viaje rápido (buscá <code>baño</code>, <code>buffet</code>, <code>copiado</code>...)</li>
             <li><kbd>C</kbd> — Editar tu personaje pixel-art en cualquier momento</li>
             <li><kbd>Esc</kbd> — Cerrar ventanas o diálogos</li>
           </ul>
           <p class="help-note">
-            <strong>Tip:</strong> Caminá hacia cualquier puerta o escalera para entrar automáticamente.
-            Las puertas <strong>cyan</strong> son laboratorios con computadoras o ciencias; las puertas <strong>de madera</strong> son aulas convencionales con sillas y pizarra.
+            <strong>Tip:</strong> Cuidá tus barras de <strong>Hambre</strong>, <strong>Sueño</strong> y <strong>Baño</strong>. Si el sueño cae al <strong>0%</strong> dentro de la facultad, te dormís en el lugar y un equipo de estudiantes te lleva a Enfermería.
           </p>
         </div>
         <div class="modal-footer">
@@ -272,6 +430,9 @@
   <!-- Scripts clásicos bajo window.UNLaM (funciona con file:// y con server.js) -->
   <script src="js/constants.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/time.js"></script>
+  <script src="js/needs.js"></script>
+  <script src="js/academics.js"></script>
   <script src="js/character.js"></script>
   <script src="js/tiles.js"></script>
   <script src="js/maps/map_helpers.js"></script>

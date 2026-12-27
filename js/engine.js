@@ -11,7 +11,18 @@ window.UNLaM = window.UNLaM || {};
     const ctx = canvas.getContext('2d');
     const cb = callbacks || {};
 
-    let currentScene = ns.World.getCampusMap();
+    let currentScene = ns.World.getScene('departamento') || ns.World.getCampusMap();
+    const clock = ns.Time ? ns.Time.createClock() : null;
+    const needs = ns.Needs ? ns.Needs.createNeeds() : null;
+    const academics = ns.Academics ? ns.Academics.createAcademics() : null;
+    let warnedCurfewDay = -1;
+    let warnedLow = { hunger: false, energy: false, bladder: false };
+    let guardSeq = null;   // { npc, phase: 'approach'|'dialogue' }
+    let passOutSeq = null; // { phase: 'collapse'|'surround'|'dialogue', timer, rescuers: [] }
+    let commuteSeq = null; // { dir: 'to_unlam'|'to_home', elapsed, duration, startMin, totalMin, targetScene, targetX, targetY, targetDir }
+    let rushNPCs = [];     // Alumnos llenando la entrada entre 07:00 y 08:00
+    let rushSpawnTimer = 0;
+    let clockEmitTimer = 0;
     let player = {
       x: currentScene.defaultSpawn.x * TILE,
       y: currentScene.defaultSpawn.y * TILE,
@@ -95,10 +106,22 @@ window.UNLaM = window.UNLaM || {};
       player.frame = 0;
       ignorePortalTile = { tx: sx, ty: sy };
       portalCooldown = 0.25;
+      if (next.id !== 'campus_exterior') {
+        rushNPCs = [];
+      }
 
       snapCamera();
       if (cb.onSceneChange) {
         cb.onSceneChange(currentScene, getCampusPosition());
+      }
+      if (clock && cb.onClockUpdate) {
+        cb.onClockUpdate(clock.getState());
+      }
+      if (needs && cb.onNeedsUpdate) {
+        cb.onNeedsUpdate(needs.getState());
+      }
+      if (academics && cb.onAcademicsUpdate) {
+        cb.onAcademicsUpdate(academics.getState());
       }
     }
 
@@ -212,6 +235,20 @@ window.UNLaM = window.UNLaM || {};
       const portal = H.getPortalAt(currentScene, tp.tx, tp.ty);
       if (!portal) return;
 
+      if (portal.useBus) {
+        startBusCommute('to_home');
+        return;
+      }
+
+      if (portal.isApartmentExit) {
+        if (cb.onApartmentDoor && clock) {
+          cb.onApartmentDoor(clock.getState());
+        } else {
+          transitionTo('campus_exterior', { x: 24, y: 108, dir: DIR.UP });
+        }
+        return;
+      }
+
       if (portal.useReturn) {
         const prev = returnStack.pop();
         if (prev) {
@@ -265,8 +302,9 @@ window.UNLaM = window.UNLaM || {};
       const fwdCy = pCy + fwd[1] * TILE * 0.85;
       let bestNpc = null;
       let bestScore = Infinity;
-      for (let n = 0; n < currentScene.npcs.length; n++) {
-        const npc = currentScene.npcs[n];
+      const allNPCs = currentScene.isOutdoor && rushNPCs.length ? currentScene.npcs.concat(rushNPCs) : currentScene.npcs;
+      for (let n = 0; n < allNPCs.length; n++) {
+        const npc = allNPCs[n];
         const nCx = (npc.px !== undefined ? npc.px : npc.x * TILE) + TILE / 2;
         const nCy = (npc.py !== undefined ? npc.py : npc.y * TILE) + TILE * 0.65;
         const distPlayer = Math.hypot(nCx - pCx, nCy - pCy);
@@ -278,8 +316,28 @@ window.UNLaM = window.UNLaM || {};
           bestNpc = npc;
         }
       }
+      const inAssignedRoom = academics && academics.isAssignedRoom(currentScene.id);
+      const curSubj = academics ? academics.getCurrentSubject() : null;
+      const acState = academics ? academics.getState() : null;
+      const assignedHint = (inAssignedRoom && curSubj && acState)
+        ? (acState.stage === 'exam_scheduled'
+            ? 'Rendir examen de ' + curSubj.name
+            : 'Cursar ' + curSubj.name + ' (' + acState.classesAttended + '/' + acState.requiredClasses + ')')
+        : null;
+
       if (bestNpc) {
-        return { speaker: bestNpc.name, text: bestNpc.dialog, hint: 'Hablar con ' + bestNpc.name, npc: bestNpc };
+        const isProfHere = inAssignedRoom && bestNpc.role === 'professor';
+        return {
+          speaker: bestNpc.name,
+          text: bestNpc.dialog,
+          hint: isProfHere ? assignedHint :
+                bestNpc.action === 'shop' ? 'Comprar · ' + bestNpc.name :
+                bestNpc.action === 'study' ? 'Estudiar en Biblioteca' :
+                'Hablar con ' + bestNpc.name,
+          npc: bestNpc,
+          action: isProfHere ? 'attend_class' : (bestNpc.action || null),
+          shop: bestNpc.shop || null
+        };
       }
 
       for (let i = 0; i < targets.length; i++) {
@@ -296,16 +354,200 @@ window.UNLaM = window.UNLaM || {};
         for (let p = 0; p < currentScene.props.length; p++) {
           const prop = currentScene.props[p];
           if (prop.x === tx && prop.y === ty && prop.interact) {
-            return { speaker: prop.interact.title, text: prop.interact.text, hint: 'Ver ' + prop.interact.title };
+            const isClassBoard = inAssignedRoom && (
+              prop.kind === ns.PROP.CHALKBOARD_L ||
+              prop.kind === ns.PROP.CHALKBOARD_R ||
+              prop.kind === ns.PROP.TEACHER_DESK
+            );
+            return {
+              speaker: prop.interact.title,
+              text: prop.interact.text,
+              hint: isClassBoard ? assignedHint :
+                    prop.interact.action === 'study' ? 'Estudiar en Biblioteca' :
+                    prop.interact.action === 'shop' ? 'Comprar · ' + prop.interact.title :
+                    prop.interact.action === 'toilet' ? 'Usar baño' :
+                    prop.interact.action === 'eat_home' ? 'Comer en casa' :
+                    'Ver ' + prop.interact.title,
+              action: isClassBoard ? 'attend_class' : (prop.interact.action || null),
+              shop: prop.interact.shop || null
+            };
           }
         }
       }
       return null;
     }
 
+    function syncAcademicsAndNotify() {
+      if (!academics || !clock) return;
+      const events = academics.syncSchedule(clock.getDay(), clock.getMinutes());
+      if (events && events.length > 0) {
+        if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+        const last = events[events.length - 1];
+        if (last.disqualified) {
+          if (cb.onBanner) {
+            cb.onBanner('⛔ Inhabilitado · ' + last.subject.name, 'Superaste las 4 faltas (' + last.absences + '/4). Abrí tu Libreta [L] para recursar.');
+          }
+        } else if (cb.onBanner) {
+          cb.onBanner('⚠ Falta registrada · ' + last.subject.name, 'Faltas: ' + last.absences + '/' + last.maxAbsences + ' · Próxima clase: Día ' + academics.getState().nextClassDay + ' (08:00–12:00)');
+        }
+      }
+    }
+
+    function handleAttendOrExam() {
+      if (!academics || !clock) return;
+      syncAcademicsAndNotify();
+      const acState = academics.getState();
+      const day = clock.getDay();
+      const min = clock.getMinutes();
+
+      if (acState.stage === 'disqualified') {
+        if (cb.onInteract) {
+          cb.onInteract(
+            '⛔ Inhabilitado para rendir',
+            'Faltaste más de 4 veces a ' + acState.currentSubject.name + ' (' + acState.absences + '/' + acState.maxAbsences + '). Abrí tu Libreta [L] para recursar la materia.'
+          );
+        }
+        return;
+      }
+
+      if (acState.stage === 'classes') {
+        const access = academics.getClassAccess(day, min);
+        if (!access.canAttend) {
+          if (access.reason === 'already_attended_today') {
+            if (cb.onInteract) {
+              cb.onInteract('Clase ya tomada', 'Ya cursaste tu clase de hoy de ' + access.subject.name + '. Solo se puede tomar una clase por día; la próxima es el Día ' + access.nextClassDay + ' de 08:00 a 12:00.');
+            }
+          } else if (access.reason === 'not_class_day') {
+            if (cb.onInteract) {
+              cb.onInteract('Hoy no hay cursada', 'La próxima clase de ' + access.subject.name + ' es el Día ' + access.nextClassDay + ' de 08:00 a 12:00 (se cursa cada 3 días). ¡Aprovechá para ir a la Biblioteca!');
+            }
+          } else if (access.reason === 'too_early') {
+            if (cb.onInteract) {
+              cb.onInteract('Aún no empezó la clase', 'La clase de ' + access.subject.name + ' es hoy de 08:00 a 12:00 (ingreso desde 07:45).');
+            }
+          } else if (access.reason === 'missed_today') {
+            syncAcademicsAndNotify();
+          }
+          return;
+        }
+        if (needs && needs.getState().energy <= 10) {
+          if (cb.onInteract) {
+            cb.onInteract('Muy cansado/a', 'Necesitás más de 10% de sueño/energía para cursar. Tomá un café en el Buffet o descansá.');
+          }
+          return;
+        }
+        const res = academics.attendClass(day, min);
+        if (!res.ok) return;
+        // La clase es de 08:00 a 12:00: avanza el reloj hasta las 12:00
+        const durationMin = Math.max(30, ns.Academics.CLASS_END_MIN - Math.max(min, ns.Academics.CLASS_START_MIN));
+        clock.setMinutes(ns.Academics.CLASS_END_MIN);
+        if (needs) {
+          needs.advance(durationMin, { isRunning: false, isNight: false });
+          warnedLow.hunger = needs.getState().lowHunger;
+          warnedLow.energy = needs.getState().lowEnergy;
+          warnedLow.bladder = needs.getState().lowBladder;
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        }
+        if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+        if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+        ns.Audio.playInteract();
+
+        if (res.examJustScheduled) {
+          if (cb.onInteract) {
+            cb.onInteract(
+              '📝 ¡Cursada completa! (16/16)',
+              'Completaste las 16 clases de ' + res.subject.name + '. Tu examen es el Día ' + res.examDay + ' a las 08:00 en ' + res.subject.roomLabel + '. ¡Pasá por la Biblioteca para subir tu nota y no llegues tarde!'
+            );
+          }
+        } else {
+          if (cb.onBanner) {
+            cb.onBanner(
+              res.subject.icon + ' Clase ' + res.classesAttended + '/' + res.required + ' · ' + res.subject.name,
+              'Cursaste hasta las 12:00 · Próxima: Día ' + res.nextClassDay + ' (08:00–12:00)'
+            );
+          }
+        }
+        return;
+      }
+
+      if (acState.stage === 'exam_scheduled') {
+        const access = academics.getExamAccess(day, min);
+        if (access.canTake) {
+          // Si llegó un poquito antes (07:45–07:59), esperar a las 08:00 en punto
+          if (min < ns.Academics.EXAM_START_MIN) {
+            clock.setMinutes(ns.Academics.EXAM_START_MIN);
+            if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+          }
+          ns.Audio.playInteract();
+          if (cb.onStartExam) cb.onStartExam(access);
+          return;
+        }
+        if (access.reason === 'missed') {
+          academics.rescheduleExam(day + 1);
+          if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+          if (cb.onInteract) {
+            cb.onInteract(
+              'Examen cerrado',
+              'Llegaste fuera de horario (la mesa era a las 08:00, cierre 09:50). Se reprogramó tu examen de ' + access.subject.name + ' para el Día ' + (day + 1) + ' a las 08:00 en ' + access.subject.roomLabel + '.'
+            );
+          }
+          return;
+        }
+        if (access.reason === 'future_day' || access.reason === 'too_early') {
+          if (cb.onInteract) {
+            cb.onInteract(
+              'Próximo examen',
+              'Tu examen de ' + access.subject.name + ' es el Día ' + access.examDay + ' a las 08:00 en ' + access.subject.roomLabel + '. ¡Aprovechá para repasar en la Biblioteca Leopoldo Marechal!'
+            );
+          }
+        }
+      }
+    }
+
     function triggerInteract() {
       const target = findInteractable();
-      if (target && cb.onInteract) {
+      if (!target) return false;
+      if (target.action === 'attend_class') {
+        handleAttendOrExam();
+        return true;
+      }
+      if (target.action === 'study' && cb.onOpenStudy) {
+        ns.Audio.playClick();
+        cb.onOpenStudy();
+        return true;
+      }
+      if (target.action === 'shop' && target.shop && cb.onOpenShop) {
+        ns.Audio.playClick();
+        cb.onOpenShop(target.shop);
+        return true;
+      }
+      if (target.action === 'toilet' && needs) {
+        needs.useToilet();
+        warnedLow.bladder = false;
+        ns.Audio.playInteract();
+        if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        if (cb.onBanner) cb.onBanner('🚽 ¡Alivio!', 'Necesidad de baño al 100%');
+        return true;
+      }
+      if (target.action === 'eat_home' && needs) {
+        needs.eatHome();
+        warnedLow.hunger = false;
+        ns.Audio.playInteract();
+        if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        if (cb.onBanner) cb.onBanner('🍳 Comiste en casa', 'Hambre recuperada (+45%)');
+        return true;
+      }
+      if (target.action === 'bed' && cb.onBedInteract && clock) {
+        ns.Audio.playClick();
+        cb.onBedInteract(clock.getState());
+        return true;
+      }
+      if (target.action === 'wardrobe' && cb.onWardrobeInteract) {
+        ns.Audio.playClick();
+        cb.onWardrobeInteract();
+        return true;
+      }
+      if (cb.onInteract) {
         if (target.npc) {
           const opp = {
             [DIR.DOWN]: DIR.UP,
@@ -398,6 +640,604 @@ window.UNLaM = window.UNLaM || {};
       }
     }
 
+    const RUSH_PHRASES = [
+      '¡Buen día!',
+      '¡Qué sueño!',
+      '¿Trajiste mate?',
+      'Arranca turno mañana',
+      '¡Llegamos justo!',
+      'Hola, ¿qué cursás?'
+    ];
+    const RUSH_NAMES = ['Lauti', 'Mati', 'Cande', 'Vicky', 'Tomi', 'Santi', 'Pili', 'Nati', 'Fede', 'Sofi', 'Agus', 'Javi'];
+    const RUSH_GOALS = [
+      [{ x: 39, y: 106 }],
+      [{ x: 20, y: 92 }],
+      [{ x: 29, y: 94 }, { x: 29, y: 78 }],
+      [{ x: 31, y: 94 }, { x: 31, y: 66 }],
+      [{ x: 18, y: 94 }, { x: 15, y: 106 }],
+      [{ x: 29, y: 94 }, { x: 42, y: 84 }]
+    ];
+
+    function spawnRushStudent() {
+      const startX = 12 + Math.floor(Math.random() * 25);
+      const startY = 110 + (Math.random() < 0.5 ? 0 : 1);
+      const gateX = 22 + Math.floor(Math.random() * 6);
+      const goalTail = RUSH_GOALS[Math.floor(Math.random() * RUSH_GOALS.length)];
+      const waypoints = [{ x: gateX, y: 109 }, { x: gateX, y: 102 }, { x: 25, y: 94 }].concat(goalTail);
+      const gender = Math.random() < 0.5 ? 'female' : 'male';
+      const cfg = ns.Character.randomizeCharacter(null, gender);
+      const phrase = RUSH_PHRASES[Math.floor(Math.random() * RUSH_PHRASES.length)];
+      const name = RUSH_NAMES[Math.floor(Math.random() * RUSH_NAMES.length)];
+      rushNPCs.push({
+        x: startX,
+        y: startY,
+        px: startX * TILE,
+        py: startY * TILE,
+        dir: DIR.UP,
+        name: name + ' (Turno mañana)',
+        role: 'student',
+        activity: '🌅 Llegando',
+        chatter: [phrase],
+        waypoints,
+        wpIdx: 0,
+        speed: 68 + Math.random() * 24,
+        frame: 0,
+        walkTimer: Math.random() * 2,
+        bubbleTimer: Math.random() * 4.5,
+        bubbleIdx: 0,
+        dialog: phrase + ' ¡Qué lindo cómo se llena la puerta de la UNLaM entre las 7 y las 8!',
+        config: cfg,
+        sheet: ns.Character.buildCharacterSheet(cfg)
+      });
+    }
+
+    function updateMorningRush(dt) {
+      if (!clock || !currentScene.isOutdoor) {
+        if (rushNPCs.length) rushNPCs = [];
+        return;
+      }
+      const m = clock.getMinutes();
+      const rushActive = ns.Time.isMorningRush(m);
+      if (rushActive) {
+        // Pico alrededor de las 07:40 (hasta 14 alumnos en pantalla)
+        const distPeak = Math.abs(m - 460);
+        const targetCount = Math.max(4, Math.min(14, Math.round(14 - distPeak * 0.2)));
+        rushSpawnTimer -= dt;
+        if (rushNPCs.length < targetCount && rushSpawnTimer <= 0) {
+          spawnRushStudent();
+          rushSpawnTimer = 0.45 + Math.random() * 0.55;
+        }
+      }
+
+      for (let i = rushNPCs.length - 1; i >= 0; i--) {
+        const npc = rushNPCs[i];
+        npc.bubbleTimer += dt;
+        if (npc.bubbleTimer >= 4.5) npc.bubbleTimer = 0;
+
+        const wp = npc.waypoints[npc.wpIdx];
+        if (!wp) {
+          rushNPCs.splice(i, 1);
+          continue;
+        }
+        const tx = wp.x * TILE;
+        const ty = wp.y * TILE;
+        const ddx = tx - npc.px;
+        const ddy = ty - npc.py;
+        const dist = Math.hypot(ddx, ddy);
+        if (dist <= 4) {
+          npc.wpIdx++;
+          if (npc.wpIdx >= npc.waypoints.length) {
+            rushNPCs.splice(i, 1);
+            continue;
+          }
+          continue;
+        }
+        const step = Math.min(dist, npc.speed * dt);
+        npc.px += (ddx / dist) * step;
+        npc.py += (ddy / dist) * step;
+        npc.x = Math.round(npc.px / TILE);
+        npc.y = Math.round(npc.py / TILE);
+        if (Math.abs(ddx) >= Math.abs(ddy)) {
+          npc.dir = ddx < 0 ? DIR.LEFT : DIR.RIGHT;
+        } else {
+          npc.dir = ddy < 0 ? DIR.UP : DIR.DOWN;
+        }
+        npc.walkTimer += dt * 1.15;
+        npc.frame = Math.floor(npc.walkTimer * 6) % 4;
+      }
+
+      if (!rushActive && m > 495) {
+        rushNPCs = [];
+      }
+    }
+
+    function startBusCommute(direction, afterOpts) {
+      if (commuteSeq || transition) return;
+      const toUnlam = direction === 'to_unlam';
+      const opts = afterOpts || {};
+      commuteSeq = {
+        dir: direction,
+        elapsed: 0,
+        duration: 4.2,
+        startMin: clock ? clock.getMinutes() : 300,
+        totalMin: 40,
+        appliedMin: 0,
+        targetScene: toUnlam ? 'campus_exterior' : 'departamento',
+        targetX: toUnlam ? 24 : 7,
+        targetY: toUnlam ? 108 : 8,
+        targetDir: DIR.UP,
+        bannerTitle: opts.bannerTitle || (toUnlam ? '🏫 Llegaste a la UNLaM' : '🏠 De vuelta en tu departamento'),
+        bannerSub: opts.bannerSub || (toUnlam ? 'Entrada Principal · Av. Florencio Varela' : 'Viaje en colectivo Línea 620 finalizado')
+      };
+      player.moving = false;
+      player.frame = 0;
+      ns.Audio.playDoor();
+      if (cb.onHintChange) cb.onHintChange(null);
+    }
+
+    function finishBusCommute() {
+      if (!commuteSeq) return;
+      const c = commuteSeq;
+      const remaining = c.totalMin - c.appliedMin;
+      if (clock && remaining > 0) {
+        clock.addMinutes(remaining);
+        if (needs) needs.advance(remaining, { isRunning: false, isNight: ns.Time.getPhase(clock.getMinutes()).id === 'night' });
+      }
+      commuteSeq = null;
+      returnStack.length = 0;
+      if (clock && cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+      if (needs && cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+      transitionTo(c.targetScene, { x: c.targetX, y: c.targetY, dir: c.targetDir });
+      setTimeout(function () {
+        if (cb.onBanner) cb.onBanner(c.bannerTitle, c.bannerSub);
+      }, 420);
+    }
+
+    function updateBusCommute(dt) {
+      if (!commuteSeq) return;
+      commuteSeq.elapsed += dt;
+      const progress = Math.min(1, commuteSeq.elapsed / commuteSeq.duration);
+      const wantMin = progress * commuteSeq.totalMin;
+      const stepMin = wantMin - commuteSeq.appliedMin;
+      if (clock && stepMin > 0) {
+        clock.addMinutes(stepMin);
+        commuteSeq.appliedMin = wantMin;
+        if (needs) needs.advance(stepMin, { isRunning: false, isNight: ns.Time.getPhase(clock.getMinutes()).id === 'night' });
+        if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+        if (needs && cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+      }
+      if (progress >= 1) {
+        finishBusCommute();
+      }
+    }
+
+    function renderBusCommute(vw, vh) {
+      const c = commuteSeq;
+      const progress = Math.min(1, c.elapsed / c.duration);
+      const m = clock ? clock.getMinutes() : c.startMin;
+      const light = ns.Time ? ns.Time.getLighting(m, true) : { r: 20, g: 30, b: 60, alpha: 0.4, lampsOn: true };
+
+      // Cielo base (de día celeste, teñido con la iluminación real del horario)
+      ctx.fillStyle = '#5eb0e5';
+      ctx.fillRect(0, 0, vw, vh);
+      if (light.alpha > 0.005) {
+        ctx.fillStyle = 'rgba(' + light.r + ',' + light.g + ',' + light.b + ',' + Math.min(0.88, light.alpha * 1.45).toFixed(3) + ')';
+        ctx.fillRect(0, 0, vw, vh);
+      }
+
+      // Estrellas de madrugada / noche
+      if (light.alpha > 0.25) {
+        ctx.fillStyle = 'rgba(255,255,235,' + Math.min(0.95, light.alpha * 1.5).toFixed(2) + ')';
+        for (let i = 0; i < 36; i++) {
+          const sx = ((i * 193) % Math.max(200, vw));
+          const sy = ((i * 67) % Math.max(100, Math.floor(vh * 0.45)));
+          ctx.fillRect(sx, sy, (i % 3 === 0 ? 3 : 2), (i % 3 === 0 ? 3 : 2));
+        }
+      }
+
+      const roadY = Math.round(vh * 0.68);
+      const scroll = Math.round(c.elapsed * (c.dir === 'to_unlam' ? 240 : -240));
+
+      // Edificios de San Justo en parallax
+      const bW = 90;
+      const countB = Math.ceil(vw / bW) + 3;
+      for (let i = -1; i < countB; i++) {
+        const bx = ((i * bW - ((scroll * 0.35) % bW)) + vw + bW * 2) % (vw + bW * 2) - bW;
+        const bh = 110 + ((Math.abs(i * 37) % 4) * 32);
+        const by = roadY - 26 - bh;
+        ctx.fillStyle = (Math.abs(i) % 2 === 0) ? '#3b4a5e' : '#4a5a6e';
+        ctx.fillRect(Math.round(bx), by, bW - 8, bh);
+        // Ventanas
+        ctx.fillStyle = light.lampsOn ? '#ffe48f' : '#9ad3f5';
+        for (let wy = by + 16; wy < roadY - 40; wy += 24) {
+          for (let wx = bx + 12; wx < bx + bW - 24; wx += 22) {
+            ctx.fillRect(Math.round(wx), wy, 10, 12);
+          }
+        }
+      }
+
+      // Vereda y pasto
+      ctx.fillStyle = '#5e9c49';
+      ctx.fillRect(0, roadY - 28, vw, 16);
+      ctx.fillStyle = '#cbd2d9';
+      ctx.fillRect(0, roadY - 12, vw, 14);
+
+      // Faroles
+      const lampGap = 190;
+      const lCount = Math.ceil(vw / lampGap) + 2;
+      for (let i = -1; i < lCount; i++) {
+        const lx = ((i * lampGap - ((scroll * 0.8) % lampGap)) + vw + lampGap * 2) % (vw + lampGap * 2) - lampGap;
+        ctx.fillStyle = '#2d3642';
+        ctx.fillRect(Math.round(lx), roadY - 90, 6, 78);
+        ctx.fillRect(Math.round(lx - 6), roadY - 92, 18, 6);
+        if (light.lampsOn) {
+          const grad = ctx.createRadialGradient(lx + 3, roadY - 86, 4, lx + 3, roadY - 86, 70);
+          grad.addColorStop(0, 'rgba(255, 224, 128, 0.5)');
+          grad.addColorStop(1, 'rgba(255, 224, 128, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(lx + 3, roadY - 86, 70, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#fff3b0';
+          ctx.fillRect(Math.round(lx - 2), roadY - 86, 10, 6);
+        }
+      }
+
+      // Asfalto y líneas
+      ctx.fillStyle = '#2f3540';
+      ctx.fillRect(0, roadY, vw, vh - roadY);
+      ctx.fillStyle = '#f5d76e';
+      const dashGap = 100;
+      for (let i = -1; i < Math.ceil(vw / dashGap) + 2; i++) {
+        const dx = ((i * dashGap - (scroll % dashGap)) + vw + dashGap * 2) % (vw + dashGap * 2) - dashGap;
+        ctx.fillRect(Math.round(dx), roadY + 46, 48, 6);
+      }
+
+      // Colectivo pixel-art Línea 620
+      const busW = 300;
+      const busH = 104;
+      const busX = Math.round(vw / 2 - busW / 2);
+      const bounce = Math.round(Math.sin(c.elapsed * 18) * 1.6);
+      const busY = roadY - busH + 18 + bounce;
+
+      // Sombra
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillRect(busX + 10, roadY + 14, busW - 20, 12);
+
+      // Carrocería
+      ctx.fillStyle = '#e8eef5';
+      ctx.fillRect(busX, busY, busW, busH);
+      ctx.fillStyle = '#008751';
+      ctx.fillRect(busX, busY + 56, busW, 30);
+      ctx.fillStyle = '#f5b82e';
+      ctx.fillRect(busX, busY + 52, busW, 5);
+      ctx.fillStyle = '#1b2432';
+      ctx.fillRect(busX, busY + 86, busW, 18);
+
+      // Cartel luminoso 620 UNLaM
+      ctx.fillStyle = '#101926';
+      ctx.fillRect(busX + (c.dir === 'to_unlam' ? busW - 110 : 12), busY + 6, 98, 16);
+      ctx.fillStyle = '#f5b82e';
+      ctx.font = 'bold 10px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(c.dir === 'to_unlam' ? '620 · UNLaM' : '620 · DEPTO', busX + (c.dir === 'to_unlam' ? busW - 61 : 61), busY + 14);
+
+      // Ventanillas
+      for (let w = 0; w < 5; w++) {
+        const wx = busX + 16 + w * 54;
+        const wy = busY + 26;
+        ctx.fillStyle = '#243a4f';
+        ctx.fillRect(wx, wy, 44, 24);
+        ctx.fillStyle = light.lampsOn ? '#f9e39e' : '#85ccf2';
+        ctx.fillRect(wx + 2, wy + 2, 40, 20);
+        // Dibujar al protagonista real en la ventana del medio
+        if (w === 2) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(wx + 2, wy + 2, 40, 20);
+          ctx.clip();
+          ctx.drawImage(playerSheet.canvas, 0, 0, playerSheet.fw, 16, wx + 8, wy + 2, 24, 18);
+          ctx.restore();
+        }
+      }
+
+      // Luz delantera
+      const frontX = c.dir === 'to_unlam' ? busX + busW : busX - 8;
+      ctx.fillStyle = '#fff5b8';
+      ctx.fillRect(frontX, busY + 72, 8, 10);
+      if (light.lampsOn) {
+        ctx.fillStyle = 'rgba(255, 240, 170, 0.22)';
+        ctx.beginPath();
+        ctx.moveTo(frontX + (c.dir === 'to_unlam' ? 8 : 0), busY + 70);
+        ctx.lineTo(frontX + (c.dir === 'to_unlam' ? 140 : -140), busY + 46);
+        ctx.lineTo(frontX + (c.dir === 'to_unlam' ? 140 : -140), busY + 114);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Ruedas
+      [busX + 66, busX + busW - 66].forEach(function (wx) {
+        ctx.fillStyle = '#11161f';
+        ctx.beginPath();
+        ctx.arc(wx, busY + busH, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#9aa5b4';
+        ctx.beginPath();
+        ctx.arc(wx, busY + busH, 8, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Banner y barra de progreso
+      const panelW = Math.min(460, vw - 32);
+      const panelX = Math.round(vw / 2 - panelW / 2);
+      const panelY = Math.round(vh * 0.16);
+      ctx.fillStyle = 'rgba(12, 18, 28, 0.9)';
+      ctx.fillRect(panelX, panelY, panelW, 74);
+      ctx.strokeStyle = '#f5b82e';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(panelX, panelY, panelW, 74);
+      ctx.fillStyle = '#f5b82e';
+      ctx.font = 'bold 16px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(c.dir === 'to_unlam' ? '🚌 Colectivo 620 · Yendo a la UNLaM' : '🚌 Colectivo 620 · Volviendo a casa', vw / 2, panelY + 22);
+      ctx.fillStyle = '#dbe8f8';
+      ctx.font = 'bold 12px "Courier New", monospace';
+      const timeStr = clock ? clock.getState().formatted : '';
+      ctx.fillText('Hora: ' + timeStr + ' · [Espacio] Saltar viaje', vw / 2, panelY + 42);
+      ctx.fillStyle = '#1d2b3f';
+      ctx.fillRect(panelX + 20, panelY + 54, panelW - 40, 10);
+      ctx.fillStyle = '#19b875';
+      ctx.fillRect(panelX + 20, panelY + 54, Math.round((panelW - 40) * progress), 10);
+    }
+
+    function startGuardSequence() {
+      const pPos = getCurrentTilePos();
+      let sx = pPos.tx;
+      let sy = Math.min(currentScene.height - 2, pPos.ty + 5);
+      // Buscar portal de salida para que entre por ahí si existe
+      for (let i = 0; i < currentScene.portals.length; i++) {
+        const pr = currentScene.portals[i];
+        if (pr.useReturn || pr.targetScene === 'campus_exterior' || pr.targetScene === 'departamento') {
+          sx = pr.x;
+          sy = pr.y;
+          break;
+        }
+      }
+      if (Math.hypot(sx - pPos.tx, sy - pPos.ty) < 2.5) {
+        sx = Math.max(1, Math.min(currentScene.width - 2, pPos.tx));
+        sy = Math.min(currentScene.height - 2, pPos.ty + 5);
+      }
+      const guardCfg = Object.assign(ns.Character.defaultCharacter('male'), {
+        hairStyle: 'buzz',
+        hairColor: 'dkbrown',
+        facialHair: 'mustache',
+        topStyle: 'shirt',
+        topColor: 'navy',
+        bottomStyle: 'jeans',
+        bottomColor: 'black',
+        backpack: false
+      });
+      const guardNpc = {
+        x: sx,
+        y: sy,
+        px: sx * TILE,
+        py: sy * TILE,
+        dir: DIR.UP,
+        name: 'Guardia de Seguridad UNLaM',
+        role: 'staff',
+        activity: '🔦 Cerrando UNLaM',
+        chatter: ['¡Son las 23:00!', '¡Cerramos la facultad!'],
+        frame: 0,
+        walkTimer: 0,
+        bubbleTimer: 0,
+        bubbleIdx: 0,
+        dialog: '¡Buenas noches! Ya son las 23:00 y estamos cerrando la UNLaM. Te acompaño hasta la salida para que vuelvas a tu departamento.',
+        config: guardCfg,
+        sheet: ns.Character.buildCharacterSheet(guardCfg)
+      };
+      guardSeq = { npc: guardNpc, phase: 'approach' };
+      player.moving = false;
+      player.frame = 0;
+      ns.Audio.playInteract();
+      if (cb.onBanner) {
+        cb.onBanner('🔦 23:00 · Cierre de la UNLaM', 'Un guardia de seguridad te está yendo a buscar...');
+      }
+    }
+
+    function updateGuardSequence(dt) {
+      if (!guardSeq) return;
+      const g = guardSeq.npc;
+      if (guardSeq.phase === 'approach') {
+        const ddx = player.x - g.px;
+        const ddy = player.y - g.py;
+        const dist = Math.hypot(ddx, ddy);
+        if (dist <= TILE * 1.1) {
+          guardSeq.phase = 'dialogue';
+          g.frame = 0;
+          if (Math.abs(ddx) >= Math.abs(ddy)) {
+            g.dir = ddx < 0 ? DIR.LEFT : DIR.RIGHT;
+          } else {
+            g.dir = ddy < 0 ? DIR.UP : DIR.DOWN;
+          }
+          if (cb.onGuardCatch) {
+            cb.onGuardCatch(g.name, g.dialog, function () {
+              guardSeq = null;
+              returnStack.length = 0;
+              if (clock) {
+                clock.setMinutes(23 * 60 + 15);
+                if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+              }
+              startBusCommute('to_home', {
+                bannerTitle: '🏠 De vuelta en tu departamento',
+                bannerSub: 'El guardia cerró la UNLaM por hoy. Podés dormir hasta mañana a las 05:00.'
+              });
+            });
+          } else {
+            guardSeq = null;
+            startBusCommute('to_home');
+          }
+          return;
+        }
+        const spd = 148;
+        const step = Math.min(dist, spd * dt);
+        g.px += (ddx / dist) * step;
+        g.py += (ddy / dist) * step;
+        g.x = Math.round(g.px / TILE);
+        g.y = Math.round(g.py / TILE);
+        if (Math.abs(ddx) >= Math.abs(ddy)) {
+          g.dir = ddx < 0 ? DIR.LEFT : DIR.RIGHT;
+        } else {
+          g.dir = ddy < 0 ? DIR.UP : DIR.DOWN;
+        }
+        g.walkTimer += dt * 1.3;
+        g.frame = Math.floor(g.walkTimer * 6) % 4;
+      }
+    }
+
+    function startPassOutSequence() {
+      if (currentScene.id === 'departamento') {
+        // En el departamento se duerme en su propia cama/casa hasta el día siguiente
+        if (clock) {
+          clock.sleepToMorning();
+          warnedCurfewDay = -1;
+          if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+        }
+        if (needs) {
+          const allowance = needs.sleepRecovery(true);
+          warnedLow = { hunger: false, energy: false, bladder: false };
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+          if (cb.onBanner) {
+            cb.onBanner('😴 Te quedaste dormido/a en casa', 'Despertaste a las 05:00 al 100% energía' + (allowance ? ' (+$' + allowance + ')' : ''));
+          }
+        }
+        transitionTo('departamento', { x: 3, y: 3, dir: DIR.DOWN });
+        return;
+      }
+
+      // Dentro de la facultad: duerme en el lugar, lo rodea un equipo de 4 estudiantes y lo llevan a Enfermería
+      player.moving = false;
+      player.frame = 0;
+      ns.Audio.playInteract();
+      passOutSeq = { phase: 'collapse', timer: 1.15, rescuers: [] };
+      if (cb.onBanner) {
+        cb.onBanner('💤 ¡0% de sueño!', 'Te quedaste dormido/a en el lugar...');
+      }
+    }
+
+    function spawnRescueTeam() {
+      const tp = getCurrentTilePos();
+      const offsets = [
+        { sx: 0, sy: -4, gx: 0, gy: -1.15, name: 'Fede', phrase: '¡Se quedó dormido!' },
+        { sx: 4, sy: 0, gx: 1.15, gy: 0, name: 'Camila', phrase: '¡Llamen a Enfermería!' },
+        { sx: 0, sy: 4, gx: 0, gy: 1.15, name: 'Lucas', phrase: '¡Lo llevamos entre todos!' },
+        { sx: -4, sy: 0, gx: -1.15, gy: 0, name: 'Sofía', phrase: '¡Agarrá de ahí!' }
+      ];
+      return offsets.map(function (o, idx) {
+        const rx = Math.max(1, Math.min(currentScene.width - 2, tp.tx + o.sx));
+        const ry = Math.max(1, Math.min(currentScene.height - 2, tp.ty + o.sy));
+        const gender = idx % 2 === 1 ? 'female' : 'male';
+        const cfg = ns.Character.randomizeCharacter(null, gender);
+        return {
+          x: rx,
+          y: ry,
+          px: rx * TILE,
+          py: ry * TILE,
+          goalX: Math.max(TILE, Math.min((currentScene.width - 2) * TILE, player.x + o.gx * TILE)),
+          goalY: Math.max(TILE, Math.min((currentScene.height - 2) * TILE, player.y + o.gy * TILE)),
+          dir: DIR.DOWN,
+          name: o.name + ' (Rescate)',
+          role: 'student',
+          activity: '🚑 Ayudando',
+          chatter: [o.phrase],
+          bubbleTimer: 0.2,
+          bubbleIdx: 0,
+          frame: 0,
+          walkTimer: 0,
+          arrived: false,
+          config: cfg,
+          sheet: ns.Character.buildCharacterSheet(cfg)
+        };
+      });
+    }
+
+    function updatePassOutSequence(dt) {
+      if (!passOutSeq) return;
+      if (passOutSeq.phase === 'collapse') {
+        passOutSeq.timer -= dt;
+        if (passOutSeq.timer <= 0) {
+          passOutSeq.rescuers = spawnRescueTeam();
+          passOutSeq.phase = 'surround';
+        }
+        return;
+      }
+
+      if (passOutSeq.phase === 'surround') {
+        let allArrived = true;
+        for (let i = 0; i < passOutSeq.rescuers.length; i++) {
+          const r = passOutSeq.rescuers[i];
+          if (r.arrived) continue;
+          const ddx = r.goalX - r.px;
+          const ddy = r.goalY - r.py;
+          const dist = Math.hypot(ddx, ddy);
+          if (dist <= 4) {
+            r.px = r.goalX;
+            r.py = r.goalY;
+            r.arrived = true;
+            r.frame = 0;
+            // Mirar hacia el jugador dormido
+            const pdx = player.x - r.px;
+            const pdy = player.y - r.py;
+            if (Math.abs(pdx) >= Math.abs(pdy)) r.dir = pdx < 0 ? DIR.LEFT : DIR.RIGHT;
+            else r.dir = pdy < 0 ? DIR.UP : DIR.DOWN;
+            continue;
+          }
+          allArrived = false;
+          const spd = 152;
+          const step = Math.min(dist, spd * dt);
+          r.px += (ddx / dist) * step;
+          r.py += (ddy / dist) * step;
+          r.x = Math.round(r.px / TILE);
+          r.y = Math.round(r.py / TILE);
+          if (Math.abs(ddx) >= Math.abs(ddy)) r.dir = ddx < 0 ? DIR.LEFT : DIR.RIGHT;
+          else r.dir = ddy < 0 ? DIR.UP : DIR.DOWN;
+          r.walkTimer += dt * 1.4;
+          r.frame = Math.floor(r.walkTimer * 6) % 4;
+        }
+        if (allArrived) {
+          passOutSeq.phase = 'dialogue';
+          const text = '¡Ey, te quedaste dormido/a en el piso por el cansancio! No te preocupes, entre todos te cargamos y te llevamos ya mismo a la Sala Médica (Enfermería).';
+          const onDone = function () {
+            passOutSeq = null;
+            returnStack.length = 0;
+            if (clock) {
+              const curM = clock.getMinutes();
+              if (curM < 22 * 60 + 45) {
+                clock.setMinutes(Math.min(22 * 60 + 45, curM + 45));
+              }
+              if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+            }
+            if (needs) {
+              needs.medicalRecovery();
+              warnedLow.energy = false;
+              if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+            }
+            transitionTo('enfermeria', { x: 3, y: 3, dir: DIR.DOWN });
+            setTimeout(function () {
+              if (cb.onInteract) {
+                cb.onInteract('Enf. Valeria', 'Un equipo de estudiantes te trajo desmayado/a por falta de sueño. Te recuperamos hasta 55% de energía; ¡tomate un café en el Buffet o andá a descansar a tu depto!');
+              }
+            }, 460);
+          };
+          if (cb.onPassOutRescue) {
+            cb.onPassOutRescue('👥 Equipo de Estudiantes UNLaM', text, onDone);
+          } else {
+            onDone();
+          }
+        }
+      }
+    }
+
     function update(dt) {
       if (portalCooldown > 0) portalCooldown -= dt;
 
@@ -417,13 +1257,82 @@ window.UNLaM = window.UNLaM || {};
         return;
       }
 
+      if (commuteSeq) {
+        updateBusCommute(dt);
+        return;
+      }
+
+      if (passOutSeq) {
+        updatePassOutSequence(dt);
+        return;
+      }
+
+      if (guardSeq) {
+        updateGuardSequence(dt);
+        return;
+      }
+
       if (inputLocked) {
         player.moving = false;
         player.frame = 0;
         return;
       }
 
+      const isRunningNow = !!(keys['ShiftLeft'] || keys['ShiftRight'] || touchInput.run);
+
+      if (clock) {
+        const prevMin = clock.getMinutes();
+        const wrapped = clock.advance(dt);
+        const curMin = clock.getMinutes();
+        const deltaMin = wrapped ? (1440 - prevMin + curMin) : (curMin - prevMin);
+        if (needs && deltaMin > 0) {
+          const ph = ns.Time.getPhase(curMin);
+          needs.advance(deltaMin, {
+            isRunning: player.moving && isRunningNow,
+            isNight: ph.id === 'night'
+          });
+          const nst = needs.getState();
+          if (nst.lowHunger && !warnedLow.hunger) {
+            warnedLow.hunger = true;
+            if (cb.onBanner) cb.onBanner('🍔 ¡Tenés hambre!', 'Pasá por el Buffet o comé en tu departamento.');
+          } else if (!nst.lowHunger) warnedLow.hunger = false;
+          if (nst.lowEnergy && !warnedLow.energy) {
+            warnedLow.energy = true;
+            if (cb.onBanner) cb.onBanner('💤 ¡Mucho sueño!', 'Tomá un café o dormí antes de llegar a 0%.');
+          } else if (!nst.lowEnergy) warnedLow.energy = false;
+          if (nst.lowBladder && !warnedLow.bladder) {
+            warnedLow.bladder = true;
+            if (cb.onBanner) cb.onBanner('🚽 ¡Necesitás ir al baño!', 'Buscá "baño" en el mapa [M] o andá a tu depto.');
+          } else if (!nst.lowBladder) warnedLow.bladder = false;
+        }
+        clockEmitTimer += dt;
+        if (clockEmitTimer >= 0.25) {
+          clockEmitTimer = 0;
+          syncAcademicsAndNotify();
+          if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+          if (needs && cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        }
+        if (needs && needs.isExhausted()) {
+          startPassOutSequence();
+          return;
+        }
+        const m = clock.getMinutes();
+        if (currentScene.id !== 'departamento') {
+          if (ns.Time.isCurfewWarning(m) && warnedCurfewDay !== clock.getDay()) {
+            warnedCurfewDay = clock.getDay();
+            if (cb.onBanner) {
+              cb.onBanner('⚠ 22:30 · Última media hora', 'La UNLaM cierra a las 23:00. Salí por Florencio Varela o te va a buscar el guardia.');
+            }
+          }
+          if (ns.Time.isCurfew(m)) {
+            startGuardSequence();
+            return;
+          }
+        }
+      }
+
       updateNPCs(dt);
+      updateMorningRush(dt);
 
       let dx = 0;
       let dy = 0;
@@ -432,8 +1341,10 @@ window.UNLaM = window.UNLaM || {};
       if (keys['ArrowUp'] || keys['KeyW'] || touchInput.up) dy -= 1;
       if (keys['ArrowDown'] || keys['KeyS'] || touchInput.down) dy += 1;
 
-      const isRunning = !!(keys['ShiftLeft'] || keys['ShiftRight'] || touchInput.run);
-      const speed = isRunning ? 210 : 128;
+      const isRunning = isRunningNow;
+      const nState = needs ? needs.getState() : null;
+      const tiredMul = nState && (nState.hunger <= 15 || nState.bladder <= 15) ? 0.85 : 1;
+      const speed = (isRunning ? 210 : 128) * tiredMul;
 
       if (dx !== 0 || dy !== 0) {
         if (dx !== 0 && dy !== 0) {
@@ -494,6 +1405,10 @@ window.UNLaM = window.UNLaM || {};
     function render() {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
+      if (commuteSeq) {
+        renderBusCommute(vw, vh);
+        return;
+      }
       ctx.fillStyle = currentScene.isOutdoor ? '#1d2b1f' : '#111824';
       ctx.fillRect(0, 0, vw, vh);
 
@@ -547,11 +1462,69 @@ window.UNLaM = window.UNLaM || {};
         });
       }
 
-      // Jugador
+      // Alumnos de entrada 07:00–08:00
+      if (currentScene.isOutdoor && rushNPCs.length > 0) {
+        for (let i = 0; i < rushNPCs.length; i++) {
+          const rnpc = rushNPCs[i];
+          drawables.push({
+            sortY: rnpc.py + TILE,
+            draw: function () {
+              ns.Character.drawCharacterFrame(ctx, rnpc.sheet, rnpc.dir, rnpc.frame || 0, rnpc.px - 2, rnpc.py - 16, 1.5);
+            }
+          });
+        }
+      }
+
+      // Guardia de seguridad de las 23:00
+      if (guardSeq && guardSeq.npc) {
+        const g = guardSeq.npc;
+        drawables.push({
+          sortY: g.py + TILE,
+          draw: function () {
+            ns.Character.drawCharacterFrame(ctx, g.sheet, g.dir, g.frame || 0, g.px - 2, g.py - 16, 1.5);
+          }
+        });
+      }
+
+      // Equipo de estudiantes rescatando al jugador dormido (0% sueño)
+      if (passOutSeq && passOutSeq.rescuers.length > 0) {
+        for (let i = 0; i < passOutSeq.rescuers.length; i++) {
+          const r = passOutSeq.rescuers[i];
+          drawables.push({
+            sortY: r.py + TILE,
+            draw: function () {
+              ns.Character.drawCharacterFrame(ctx, r.sheet, r.dir, r.frame || 0, r.px - 2, r.py - 16, 1.5);
+            }
+          });
+        }
+      }
+
+      // Jugador (acostado dormido si passOutSeq está activo)
       drawables.push({
         sortY: player.y + TILE,
         draw: function () {
-          ns.Character.drawCharacterFrame(ctx, playerSheet, player.dir, player.frame, player.x - 2, player.y - 16, 1.5);
+          if (commuteSeq) {
+        updateBusCommute(dt);
+        return;
+      }
+
+      if (passOutSeq) {
+            ctx.save();
+            ctx.translate(Math.round(player.x + 16), Math.round(player.y + 18));
+            ctx.rotate(-Math.PI / 2);
+            ns.Character.drawCharacterFrame(ctx, playerSheet, DIR.DOWN, 0, -18, -24, 1.5);
+            ctx.restore();
+            // Zzz flotantes
+            const bob = Math.sin(performance.now() / 240) * 4;
+            ctx.font = 'bold 13px "Courier New", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#0f1722';
+            ctx.fillText('Zzz', Math.round(player.x + 17), Math.round(player.y - 10 + bob));
+            ctx.fillStyle = '#7ef5ff';
+            ctx.fillText('Zzz', Math.round(player.x + 16), Math.round(player.y - 11 + bob));
+          } else {
+            ns.Character.drawCharacterFrame(ctx, playerSheet, player.dir, player.frame, player.x - 2, player.y - 16, 1.5);
+          }
         }
       });
 
@@ -560,6 +1533,31 @@ window.UNLaM = window.UNLaM || {};
       });
       for (let i = 0; i < drawables.length; i++) {
         drawables[i].draw();
+      }
+
+      // Transición día-noche y halos cálidos de faroles (ANTES de etiquetas y globos para legibilidad)
+      if (clock && ns.Time) {
+        const light = ns.Time.getLighting(clock.getMinutes(), currentScene.isOutdoor);
+        if (light.alpha > 0.005) {
+          ctx.fillStyle = 'rgba(' + light.r + ',' + light.g + ',' + light.b + ',' + light.alpha.toFixed(3) + ')';
+          ctx.fillRect(cx, cy, vw, vh);
+        }
+        if (light.lampsOn && currentScene.isOutdoor) {
+          for (let i = 0; i < currentScene.props.length; i++) {
+            const p = currentScene.props[i];
+            if (p.kind !== ns.PROP.LAMP) continue;
+            if (p.x < startX - 3 || p.x > endX + 3 || p.y < startY - 3 || p.y > endY + 3) continue;
+            const lx = p.x * TILE + 16;
+            const ly = p.y * TILE + 8;
+            const grad = ctx.createRadialGradient(lx, ly, 4, lx, ly, 78);
+            grad.addColorStop(0, 'rgba(255, 224, 128, 0.34)');
+            grad.addColorStop(1, 'rgba(255, 224, 128, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(lx, ly, 78, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       }
 
       // Etiquetas de puertas y edificios
@@ -598,8 +1596,16 @@ window.UNLaM = window.UNLaM || {};
       ctx.translate(-cx, -cy);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      for (let i = 0; i < currentScene.npcs.length; i++) {
-        const npc = currentScene.npcs[i];
+      const bubbleList = currentScene.npcs.slice();
+      if (currentScene.isOutdoor && rushNPCs.length > 0) {
+        for (let i = 0; i < rushNPCs.length; i++) bubbleList.push(rushNPCs[i]);
+      }
+      if (guardSeq && guardSeq.npc) bubbleList.push(guardSeq.npc);
+      if (passOutSeq && passOutSeq.rescuers.length > 0) {
+        for (let i = 0; i < passOutSeq.rescuers.length; i++) bubbleList.push(passOutSeq.rescuers[i]);
+      }
+      for (let i = 0; i < bubbleList.length; i++) {
+        const npc = bubbleList[i];
         const npx = (npc.px !== undefined ? npc.px : npc.x * TILE) + TILE / 2;
         const npy = (npc.py !== undefined ? npc.py : npc.y * TILE) - 22;
         if (npx < cx - 120 || npx > cx + vw + 120 || npy < cy - 60 || npy > cy + vh + 60) continue;
@@ -644,6 +1650,28 @@ window.UNLaM = window.UNLaM || {};
         ctx.fillStyle = 'rgba(0,0,0,' + transition.alpha.toFixed(3) + ')';
         ctx.fillRect(0, 0, vw, vh);
       }
+
+      // Cinta destacada si estás dentro de tu aula asignada del ingreso
+      if (academics && academics.isAssignedRoom(currentScene.id)) {
+        const ac = academics.getState();
+        const s = ac.currentSubject;
+        const txt = ac.stage === 'exam_scheduled'
+          ? ('★ EXAMEN DE ' + s.name.toUpperCase() + ' · DÍA ' + ac.examDay + ' 08:00 · Hablá con el profe o el pizarrón')
+          : ('★ TU AULA · ' + s.name.toUpperCase() + ' (' + ac.classesAttended + '/' + ac.requiredClasses + ') · Hablá con el profe o el pizarrón');
+        ctx.font = 'bold 11px "Courier New", monospace';
+        const tw = Math.ceil(ctx.measureText(txt).width);
+        const bx = Math.round(vw / 2 - (tw + 20) / 2);
+        const by = 114;
+        ctx.fillStyle = 'rgba(0, 74, 45, 0.92)';
+        ctx.fillRect(bx, by, tw + 20, 22);
+        ctx.strokeStyle = '#f5b82e';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, tw + 20, 22);
+        ctx.fillStyle = '#f5d76e';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(txt, Math.round(vw / 2), by + 11);
+      }
     }
 
     function loop(ts) {
@@ -672,6 +1700,11 @@ window.UNLaM = window.UNLaM || {};
 
     function onKeyDown(e) {
       keys[e.code] = true;
+      if (commuteSeq && (e.code === 'Space' || e.code === 'Enter')) {
+        e.preventDefault();
+        finishBusCommute();
+        return;
+      }
       if (cb.onKey && cb.onKey(e)) return;
       if (!e.repeat && !inputLocked && (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter')) {
         if (triggerInteract()) {
@@ -699,7 +1732,133 @@ window.UNLaM = window.UNLaM || {};
       triggerInteract,
       fastTravel,
       getCurrentScene: function () { return currentScene; },
-      getCampusPosition
+      getCampusPosition,
+      getClockState: function () { return clock ? clock.getState() : null; },
+      cycleTimeSpeed: function () {
+        if (!clock) return 1;
+        const s = clock.cycleSpeed();
+        if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+        return s;
+      },
+      sleepToMorning: function () {
+        if (!clock) return 0;
+        const prevDay = clock.getDay();
+        clock.sleepToMorning();
+        const isNewDay = clock.getDay() > prevDay;
+        warnedCurfewDay = -1;
+        syncAcademicsAndNotify();
+        if (needs) {
+          const bonus = needs.sleepRecovery(isNewDay);
+          warnedLow = { hunger: false, energy: false, bladder: false };
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+          if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+          return bonus;
+        }
+        if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+        return 0;
+      },
+      sleepToNextClassDay: function () {
+        if (!clock || !academics) return 0;
+        const st = academics.getState();
+        const target = st.targetDay;
+        if (!target || target <= clock.getDay()) return 0;
+        const prevDay = clock.getDay();
+        clock.sleepToDay(target);
+        const daysSlept = clock.getDay() - prevDay;
+        warnedCurfewDay = -1;
+        let bonus = 0;
+        if (needs) {
+          bonus = needs.sleepRecovery(daysSlept > 0);
+          warnedLow = { hunger: false, energy: false, bladder: false };
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        }
+        if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+        if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+        return bonus;
+      },
+      reenrollCurrentSubject: function () {
+        if (!academics || !clock) return false;
+        const ok = academics.reenrollSubject(clock.getDay());
+        if (ok && cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+        return ok;
+      },
+      passHours: function (h) {
+        if (!clock) return;
+        const hrs = h || 1;
+        clock.addMinutes(hrs * 60);
+        syncAcademicsAndNotify();
+        if (needs) {
+          for (let i = 0; i < hrs; i++) needs.restHour();
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        }
+        if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+      },
+      getNeedsState: function () { return needs ? needs.getState() : null; },
+      buyItem: function (shopType, itemId) {
+        if (!needs) return { ok: false, reason: 'Sistema no disponible' };
+        const res = needs.buyItem(shopType, itemId);
+        if (res.ok) {
+          warnedLow.hunger = needs.getState().lowHunger;
+          warnedLow.energy = needs.getState().lowEnergy;
+          warnedLow.bladder = needs.getState().lowBladder;
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        }
+        return res;
+      },
+      goToCampusFromHome: function () {
+        startBusCommute('to_unlam');
+      },
+      getAcademicsState: function () { return academics ? academics.getState() : null; },
+      previewLibrarySession: function () {
+        if (!needs || !clock || !ns.Needs.computeLibrarySession) return null;
+        return ns.Needs.computeLibrarySession(needs.getState(), clock.getMinutes());
+      },
+      studyInLibrary: function (subjectId) {
+        if (!academics || !clock || !needs) return { ok: false, reason: 'Sistema no disponible' };
+        const plan = ns.Needs.computeLibrarySession(needs.getState(), clock.getMinutes());
+        if (!plan.canStudy) {
+          return { ok: false, reason: plan.reason };
+        }
+        const nSt = needs.getState();
+        const curSubj = academics.getState().subjects.find(function (s) { return s.id === subjectId; });
+        const hasApunte = !!(nSt && curSubj && nSt.inventory.some(function (it) { return it.id === curSubj.apunteId; }));
+        const res = academics.studyInLibrary(subjectId, hasApunte, plan.actualHours);
+        if (res.ok) {
+          clock.addMinutes(plan.durationMin);
+          needs.applyLibraryCost(plan.cost, plan.limitingStat);
+          warnedLow.hunger = needs.getState().lowHunger;
+          warnedLow.energy = needs.getState().lowEnergy;
+          warnedLow.bladder = needs.getState().lowBladder;
+          syncAcademicsAndNotify();
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+          if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+          if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+          res.plan = plan;
+        }
+        return res;
+      },
+      finishExam: function (correctCount, totalQuestions) {
+        if (!academics || !clock) return null;
+        const res = academics.submitExam(correctCount, totalQuestions, clock.getDay());
+        clock.addMinutes(90);
+        if (needs) {
+          needs.advance(90, { isRunning: false, isNight: false });
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        }
+        if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+        if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+        return res;
+      },
+      stayInApartment: function () {
+        if (currentScene.id === 'departamento') {
+          player.x = 7 * TILE;
+          player.y = 9 * TILE;
+          player.dir = DIR.UP;
+          player.frame = 0;
+          ignorePortalTile = { tx: 7, ty: 9 };
+          portalCooldown = 0.25;
+        }
+      }
     };
   }
 

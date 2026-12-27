@@ -11,8 +11,44 @@
       onSceneChange: function (scene) {
         if (ui) ui.onSceneChange(scene);
       },
-      onInteract: function (speaker, text) {
-        if (ui) ui.onInteract(speaker, text);
+      onInteract: function (speaker, text, onClose) {
+        if (ui) ui.onInteract(speaker, text, onClose);
+      },
+      onBanner: function (title, sub) {
+        if (ui) ui.onBanner(title, sub);
+      },
+      onClockUpdate: function (state) {
+        if (ui) ui.onClockUpdate(state);
+      },
+      onNeedsUpdate: function (state) {
+        if (ui) ui.onNeedsUpdate(state);
+      },
+      onAcademicsUpdate: function (state) {
+        if (ui) ui.onAcademicsUpdate(state);
+      },
+      onOpenStudy: function () {
+        if (ui) ui.onOpenStudy();
+      },
+      onStartExam: function (access) {
+        if (ui) ui.onStartExam(access);
+      },
+      onOpenShop: function (shopType) {
+        if (ui) ui.onOpenShop(shopType);
+      },
+      onPassOutRescue: function (speaker, text, onDone) {
+        if (ui) ui.onPassOutRescue(speaker, text, onDone);
+      },
+      onApartmentDoor: function (state) {
+        if (ui) ui.onApartmentDoor(state);
+      },
+      onBedInteract: function (state) {
+        if (ui) ui.onBedInteract(state);
+      },
+      onWardrobeInteract: function () {
+        if (ui) ui.onWardrobeInteract();
+      },
+      onGuardCatch: function (speaker, text, onDone) {
+        if (ui) ui.onGuardCatch(speaker, text, onDone);
       },
       onHintChange: function (text) {
         if (ui) ui.onHintChange(text);

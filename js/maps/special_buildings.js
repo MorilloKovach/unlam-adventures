@@ -18,26 +18,27 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     H.buildInteriorShell(map, T.WALL_INT, T.FLOOR_WOOD);
     // Estanterías arriba
     for (let x = 2; x < w - 2; x += 2) {
-      H.addProp(map, x, 2, PROP.BOOKSHELF, { solid: true, interact: { title: 'Biblioteca UNLaM', text: 'Miles de libros de Ingeniería, Económicas, Salud, Derecho, Humanidades y Literatura.' } });
-      if (x <= 10) H.addProp(map, x, 5, PROP.BOOKSHELF, { solid: true });
+      H.addProp(map, x, 2, PROP.BOOKSHELF, { solid: true, interact: { action: 'study', title: 'Estudiar en Biblioteca', text: 'Potenciá tus materias de Ingeniería (Matemática, Geometría, Seminario).' } });
+      if (x <= 10) H.addProp(map, x, 5, PROP.BOOKSHELF, { solid: true, interact: { action: 'study', title: 'Estudiar en Biblioteca', text: 'Potenciá tus materias de Ingeniería.' } });
     }
     // Sector de computadoras de consulta (derecha)
     [13, 15, 17].forEach(function (x) {
-      H.addProp(map, x, 5, PROP.PC_DESK, { solid: true, interact: { title: 'Terminal de consulta', text: 'Catálogo online de la Biblioteca Leopoldo Marechal.' } });
+      H.addProp(map, x, 5, PROP.PC_DESK, { solid: true, interact: { action: 'study', title: 'Terminal de estudio', text: 'Estudiar para tu carrera en la Biblioteca.' } });
     });
     // Mesas de estudio
     [[3, 9], [7, 9], [12, 9], [16, 9]].forEach(function (p) {
-      H.addProp(map, p[0], p[1], PROP.STUDY_TABLE, { solid: true });
+      H.addProp(map, p[0], p[1], PROP.STUDY_TABLE, { solid: true, interact: { action: 'study', title: 'Mesa de estudio', text: 'Potenciá tus habilidades para el examen en la Biblioteca.' } });
     });
-    H.addProp(map, 10, 11, PROP.RECEPTION, { solid: true });
+    H.addProp(map, 10, 11, PROP.RECEPTION, { solid: true, interact: { action: 'study', title: 'Biblioteca Leopoldo Marechal', text: 'Elegí qué materia estudiar para mejorar tu nota.' } });
 
     // NPCs
     H.addNPC(map, {
-      x: 10, y: 10, name: 'Silvia (Bibliotecaria)', role: 'staff', activity: '📚 Atendiendo',
-      chatter: ['Shhh, sala de lectura'],
+      x: 10, y: 10, name: 'Silvia (Bibliotecaria)', role: 'staff', activity: '📚 Potenciar materias',
+      chatter: ['Shhh, sala de lectura', '¡Estudiá para el examen!'],
+      action: 'study',
       gender: 'female', dir: DIR.DOWN,
       config: { hairStyle: 'bun', hairColor: 'silver', glasses: 'round', topStyle: 'shirt', topColor: 'burgundy', backpack: false },
-      dialog: '¡Bienvenidos a la Biblioteca Leopoldo Marechal! Con tu libreta o credencial podés retirar libros y apuntes.'
+      dialog: '¡Bienvenidos a la Biblioteca Leopoldo Marechal! Acá podés estudiar Matemática, Geometría y Seminario para mejorar la nota de tu examen.'
     });
     H.addNPC(map, {
       x: 3, y: 10, name: 'Ramiro', role: 'student', activity: '📖 Leyendo',
@@ -234,15 +235,17 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       campusZone: zone, defaultSpawn: { x: 6, y: 8, dir: DIR.UP }
     });
     H.buildInteriorShell(map, T.WALL_INT, T.FLOOR_TILE_LIGHT);
-    H.addProp(map, 2, 2, PROP.COPIER, { solid: true, interact: { title: 'Fotocopiadora', text: '¡Apuntes de todas las materias listos para el parcial!' } });
-    H.addProp(map, 4, 2, PROP.COPIER, { solid: true });
-    H.addProp(map, 6, 4, PROP.RECEPTION, { solid: true });
-    H.addProp(map, 7, 4, PROP.RECEPTION, { solid: true });
+    H.addProp(map, 2, 2, PROP.COPIER, { solid: true, interact: { action: 'shop', shop: 'copiado', title: 'Fotocopiadora · El Mástil', text: 'Comprar apuntes anillados y cuadernillos.' } });
+    H.addProp(map, 4, 2, PROP.COPIER, { solid: true, interact: { action: 'shop', shop: 'copiado', title: 'Fotocopiadora · El Mástil', text: 'Comprar apuntes anillados y cuadernillos.' } });
+    H.addProp(map, 6, 4, PROP.RECEPTION, { solid: true, interact: { action: 'shop', shop: 'copiado', title: 'Mostrador · El Mástil', text: 'Comprar apuntes anillados y cuadernillos.' } });
+    H.addProp(map, 7, 4, PROP.RECEPTION, { solid: true, interact: { action: 'shop', shop: 'copiado', title: 'Mostrador · El Mástil', text: 'Comprar apuntes anillados y cuadernillos.' } });
     H.addProp(map, 9, 2, PROP.BOOKSHELF, { solid: true });
 
     H.addNPC(map, {
-      x: 3, y: 3, name: 'Carlos (El Mástil)', role: 'staff', activity: '🖨️ Fotocopiando',
+      x: 3, y: 3, name: 'Carlos (El Mástil)', role: 'staff', activity: '🖨️ Vender apuntes',
       chatter: ['¿Doble faz?', '¡Ya sale el anillado!'],
+      action: 'shop',
+      shop: 'copiado',
       gender: 'male', dir: DIR.UP,
       config: { hairStyle: 'short', hairColor: 'black', glasses: 'rect', topStyle: 'tshirt', topColor: 'navy', backpack: false },
       dialog: '¿Buscás el cuadernillo de alguna materia? ¡Decime el código y te lo imprimo al toque!'
@@ -374,6 +377,91 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     return map;
   }
 
+  function buildDepartamento() {
+    const w = 14, h = 11;
+    const map = H.createMap('departamento', 'Mi Departamento', 'San Justo · Cerca de la UNLaM', w, h, T.FLOOR_WOOD, {
+      campusZone: { x: 24, y: 109 },
+      defaultSpawn: { x: 7, y: 8, dir: DIR.UP }
+    });
+    H.buildInteriorShell(map, T.WALL_INT, T.FLOOR_WOOD);
+    // Sector cocina (esquina superior derecha)
+    H.fillRect(map, 9, 1, 4, 4, T.FLOOR_TILE_LIGHT);
+
+    // Pared superior: reloj y biblioteca
+    H.addProp(map, 7, 0, PROP.CLOCK_WALL, {
+      solid: true,
+      interact: { title: 'Reloj de pared', text: 'La UNLaM abre a la mañana (entrada fuerte de 07:00 a 08:00) y cierra a las 23:00.' }
+    });
+    H.addProp(map, 6, 1, PROP.BOOKSHELF, {
+      solid: true,
+      interact: { title: 'Apuntes y libros', text: 'Tus apuntes anillados de El Mástil y libros de la cursada.' }
+    });
+
+    // Zona dormitorio (izquierda)
+    H.addProp(map, 2, 2, PROP.BED_HOME, {
+      solid: true,
+      interact: { action: 'bed', title: 'Tu cama', text: '¿Querés descansar o dormir hasta la mañana siguiente?' }
+    });
+    H.addProp(map, 1, 4, PROP.WARDROBE, {
+      solid: true,
+      interact: { action: 'wardrobe', title: 'Placard', text: 'Elegí tu look antes de salir a la facultad.' }
+    });
+    H.addProp(map, 4, 2, PROP.PC_DESK, {
+      solid: true,
+      interact: { title: 'Tu escritorio', text: 'Campus virtual MIeL abierto, trabajos prácticos y el cronograma de parciales.' }
+    });
+
+    // Living (centro)
+    H.addProp(map, 6, 5, PROP.RUG_HOME, { solid: false });
+    H.addProp(map, 7, 5, PROP.RUG_HOME, { solid: false });
+    H.addProp(map, 6, 4, PROP.TV_STAND, {
+      solid: true,
+      interact: { title: 'TV', text: 'Pronóstico para San Justo: buen día para ir a cursar y tomar mate en la plaza.' }
+    });
+    H.addProp(map, 6, 7, PROP.SOFA, { solid: true });
+    H.addProp(map, 1, 8, PROP.PLANT_POT, { solid: true });
+
+    // Cocina (derecha)
+    H.addProp(map, 10, 2, PROP.SINK, { solid: true });
+    H.addProp(map, 11, 2, PROP.FRIDGE, {
+      solid: true,
+      interact: { action: 'eat_home', title: 'Heladera (Comer gratis)', text: 'Preparar algo rápido en casa (+45% hambre).' }
+    });
+    H.addProp(map, 12, 2, PROP.STOVE, {
+      solid: true,
+      interact: { action: 'eat_home', title: 'Cocina (Preparar comida)', text: 'Cocinar algo casero (+45% hambre).' }
+    });
+    H.addProp(map, 11, 5, PROP.CAFE_TABLE, {
+      solid: true,
+      interact: { title: 'Mesa', text: 'Ideal para desayunar rápido antes de caminar hasta Florencio Varela.' }
+    });
+
+    // Pequeño baño del departamento (esquina inferior derecha)
+    H.fillRect(map, 11, 7, 2, 2, T.FLOOR_BATH);
+    H.addProp(map, 12, 8, PROP.TOILET, {
+      solid: true,
+      interact: { action: 'toilet', title: 'Baño del depto', text: 'Usar el baño (100%).' }
+    });
+    H.addLabel(map, 12, 6.7, 'BAÑO', { color: '#9ee0ff', bg: 'rgba(15,23,34,0.8)', size: 9 });
+
+    H.addLabel(map, 2.5, 1.15, 'DORMITORIO', { color: '#f5d76e', bg: 'rgba(15,23,34,0.8)', size: 9 });
+    H.addLabel(map, 11.2, 1.15, 'COCINA', { color: '#cfe8ff', bg: 'rgba(15,23,34,0.8)', size: 9 });
+
+    // Puerta de salida: decide si salir a la UNLaM o quedarse
+    H.setTile(map, 7, h - 1, T.EXIT_MAT);
+    H.clearPropsAt(map, 7, h - 1);
+    H.addPortal(map, {
+      x: 7, y: h - 1,
+      targetScene: 'campus_exterior',
+      targetX: 24, targetY: 108, targetDir: DIR.UP,
+      isApartmentExit: true,
+      label: 'Decidir si salir a la UNLaM'
+    });
+    H.addLabel(map, 7.5, h - 1.2, 'PUERTA · SALIR', { color: '#f5b82e', bg: 'rgba(0,62,36,0.9)', size: 10 });
+
+    return map;
+  }
+
   ns.Maps.buildBiblioteca = buildBiblioteca;
   ns.Maps.buildTeatro = buildTeatro;
   ns.Maps.buildAmericas = buildAmericas;
@@ -385,4 +473,5 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
   ns.Maps.buildPoloTecnologico = buildPoloTecnologico;
   ns.Maps.buildRadio = buildRadio;
   ns.Maps.buildSectorAdmin = buildSectorAdmin;
+  ns.Maps.buildDepartamento = buildDepartamento;
 })(window.UNLaM);

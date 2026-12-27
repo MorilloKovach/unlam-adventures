@@ -152,6 +152,8 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       bubbleTimer: Math.random() * 4.5,
       bubbleIdx: Math.floor(Math.random() * Math.max(1, (spec.chatter || []).length)),
       dialog: spec.dialog,
+      action: spec.action || null,
+      shop: spec.shop || null,
       config: Object.assign({}, baseCfg, spec.config || {})
     });
   }

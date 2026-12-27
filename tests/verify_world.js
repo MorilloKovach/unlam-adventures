@@ -23,6 +23,9 @@ vm.createContext(sandbox);
 
 const scripts = [
   'js/constants.js',
+  'js/time.js',
+  'js/needs.js',
+  'js/academics.js',
   'js/maps/map_helpers.js',
   'js/maps/campus.js',
   'js/maps/sectors_south.js',
@@ -167,7 +170,7 @@ if (!bById.teatro || !bById.enfermeria || !bById.copiado) {
 }
 
 campus.portals.forEach(function (p) {
-  if (p.targetScene === 'dynamic_room') return;
+  if (p.targetScene === 'dynamic_room' || p.targetScene === 'departamento') return;
   const interior = scenes[p.targetScene];
   if (!interior) return;
   const hasExitBack = interior.portals.some(function (ip) {
@@ -177,6 +180,237 @@ campus.portals.forEach(function (p) {
     fail('Edificio ' + p.targetScene + ' no tiene portal de regreso hacia el campus');
   }
 });
+
+// 4b. Verificar departamento y salida desde campus hacia departamento
+const depto = scenes.departamento;
+if (!depto) {
+  fail('Falta escena departamento');
+} else {
+  const hasAptExit = depto.portals.some(function (p) { return p.isApartmentExit && p.targetScene === 'campus_exterior'; });
+  if (!hasAptExit) fail('departamento debe tener puerta con isApartmentExit hacia campus_exterior');
+  const campusToDepto = campus.portals.some(function (p) { return p.targetScene === 'departamento'; });
+  if (!campusToDepto) fail('campus_exterior debe tener salida hacia departamento');
+}
+
+// 4c. Verificar ciclo día-noche UNLaM.Time
+const Tm = ns.Time;
+if (!Tm) {
+  fail('Falta ns.Time');
+} else {
+  if (!(Tm.getLighting(6 * 60 + 30, true).alpha > 0.4)) fail('06:30 debería ser de noche (alpha > 0.4)');
+  const dawn = Tm.getLighting(7 * 60 + 30, true);
+  if (!(dawn.alpha > 0 && dawn.alpha < 0.45)) fail('07:30 debería estar en transición amanecer');
+  if (Tm.getLighting(8 * 60, true).alpha !== 0) fail('08:00 debería ser día pleno (alpha === 0)');
+  if (Tm.getLighting(17 * 60 + 59, true).alpha !== 0) fail('17:59 debería ser día pleno (alpha === 0)');
+  const sunset = Tm.getLighting(18 * 60 + 45, true);
+  if (!(sunset.alpha > 0 && sunset.r > sunset.b)) fail('18:45 debería bajar el sol con tono cálido');
+  if (!(Tm.getLighting(21 * 60, true).alpha > 0.4)) fail('21:00 debería ser de noche (alpha > 0.4)');
+  if (!Tm.isMorningRush(7 * 60 + 30)) fail('07:30 debería estar en horario de entrada (morning rush)');
+  if (Tm.isMorningRush(9 * 60)) fail('09:00 NO debería estar en morning rush');
+  if (Tm.isCurfew(22 * 60 + 59)) fail('22:59 NO debería activar curfew');
+  if (!Tm.isCurfew(23 * 60)) fail('23:00 SÍ debería activar curfew');
+  if (Tm.WAKE_MINUTES !== 5 * 60) fail('WAKE_MINUTES debe ser 300 (05:00)');
+  if (!Tm.isCampusOpen(5 * 60)) fail('05:00 debería permitir salir hacia la UNLaM');
+  if (!(Tm.BASE_MINUTES_PER_SEC <= 2.5)) fail('El tiempo debe pasar más lento (BASE_MINUTES_PER_SEC <= 2.5)');
+}
+
+// 4c2. Verificar Miziano Tesiano afuera del DIIT ("PCS es materia filtro"), colectivo y Biblioteca
+const miziano = campus.npcs.find(function (n) { return n.name === 'Miziano Tesiano'; });
+if (!miziano || String(miziano.dialog || '').indexOf('PCS es materia filtro') === -1) {
+  fail('Falta NPC "Miziano Tesiano" afuera del DIIT con diálogo "PCS es materia filtro"');
+}
+// Verificar que aulas 134, 136 y 138 sean de ingreso (sin Arquitectura de Computadoras)
+['aula_134', 'aula_136', 'aula_138'].forEach(function (rid) {
+  const rm = World.getScene('dynamic_room', { id: rid, title: 'Aula ' + rid.split('_')[1], type: 'classroom' });
+  if (!rm) { fail('No se pudo generar ' + rid); return; }
+  const dump = rm.subtitle + ' ' + rm.labels.map(function (l) { return l.text; }).join(' ');
+  if (dump.indexOf('Arquitectura de Computadoras') !== -1) {
+    fail(rid + ' NO debe decir Arquitectura de Computadoras');
+  }
+  if (dump.indexOf('Ingreso') === -1) {
+    fail(rid + ' debe corresponder al Ingreso');
+  }
+});
+const hasBusExit = campus.portals.some(function (p) {
+  return p.targetScene === 'departamento' && p.useBus === true;
+});
+if (!hasBusExit) {
+  fail('Los portales de salida de Florencio Varela hacia departamento deben tener useBus: true');
+}
+const biblio = scenes.biblioteca;
+if (!biblio || !biblio.props.some(function (p) { return p.kind === PROP.STUDY_TABLE && p.interact && p.interact.action === 'study'; })) {
+  fail('biblioteca debe tener mesas de estudio con action: study');
+}
+
+// 4c3. Verificar módulo académico UNLaM.Academics (Ingreso Ingeniería: Matemática, Geometría, Seminario)
+const Ac = ns.Academics;
+if (!Ac) {
+  fail('Falta ns.Academics');
+} else {
+  const a = Ac.createAcademics();
+  const st0 = a.getState();
+  const expectedOrder = ['matematica', 'geometria', 'seminario'];
+  const actualOrder = st0.subjects.map(function (s) { return s.id; });
+  if (expectedOrder.join(',') !== actualOrder.join(',')) {
+    fail('Orden de materias incorrecto: ' + actualOrder.join(','));
+  }
+  const expectedRooms = ['room_aula_134', 'room_aula_136', 'room_aula_138'];
+  st0.subjects.forEach(function (s, idx) {
+    if (s.roomId !== expectedRooms[idx]) {
+      fail('Materia ' + s.id + ' esperaba aula ' + expectedRooms[idx] + ', tiene ' + s.roomId);
+    }
+  });
+
+  // 16 clases de Matemática: 1 por día, 08:00–12:00, cada 3 días (Día 1, 4, 7, ..., 46)
+  const firstClass = a.attendClass(1, 8 * 60);
+  if (!firstClass.ok) fail('attendClass debería funcionar en Día 1 a las 08:00');
+  const dupSameDay = a.attendClass(1, 9 * 60);
+  if (dupSameDay.ok || dupSameDay.reason !== 'already_attended_today') {
+    fail('NO debería permitir tomar 2 clases el mismo día');
+  }
+  const wrongDay = a.attendClass(2, 8 * 60);
+  if (wrongDay.ok || wrongDay.reason !== 'not_class_day') {
+    fail('NO debería permitir tomar clase fuera de cada 3 días');
+  }
+  for (let i = 2; i <= 16; i++) {
+    const dayNum = 1 + (i - 1) * 3;
+    const r = a.attendClass(dayNum, 8 * 60 + 10);
+    if (!r.ok) fail('attendClass falló en clase ' + i + ' (Día ' + dayNum + ')');
+  }
+  const stEx = a.getState();
+  const expectedExamDay = 1 + 16 * 3; // Día 49
+  if (stEx.stage !== 'exam_scheduled' || stEx.examDay !== expectedExamDay) {
+    fail('Luego de 16 clases debería pasar a exam_scheduled día ' + expectedExamDay);
+  }
+  const onTime = a.getExamAccess(expectedExamDay, 8 * 60);
+  if (!onTime.canTake || onTime.timeLimitSec !== 60 || onTime.lateMinutes !== 0) {
+    fail('Llegando puntual (08:00) debería tener 60s');
+  }
+  const late = a.getExamAccess(expectedExamDay, 8 * 60 + 45);
+  if (!late.canTake || !(late.timeLimitSec < 60 && late.lateMinutes === 45)) {
+    fail('Llegando tarde (08:45) debería tener menos de 60s');
+  }
+  const missed = a.getExamAccess(expectedExamDay, 10 * 60);
+  if (missed.canTake || missed.reason !== 'missed') {
+    fail('Después de las 09:50 debería figurar missed');
+  }
+
+  // Verificar límite de 4 faltas -> 5ª falta inhabilita -> recursar
+  const aAbs = Ac.createAcademics();
+  aAbs.syncSchedule(1, 12 * 60);   // falta 1 (Día 1)
+  aAbs.syncSchedule(4, 12 * 60);   // falta 2 (Día 4)
+  aAbs.syncSchedule(7, 12 * 60);   // falta 3 (Día 7)
+  aAbs.syncSchedule(10, 12 * 60);  // falta 4 (Día 10)
+  if (aAbs.getState().stage !== 'classes' || aAbs.getState().absences !== 4) {
+    fail('Con 4 faltas todavía debe poder seguir cursando');
+  }
+  aAbs.syncSchedule(13, 12 * 60);  // falta 5 -> inhabilitado
+  if (aAbs.getState().stage !== 'disqualified') {
+    fail('Con 5 faltas debe quedar inhabilitado (disqualified)');
+  }
+  if (aAbs.getExamAccess(13, 8 * 60).canTake) {
+    fail('Inhabilitado NO debe poder rendir el examen');
+  }
+  aAbs.reenrollSubject(13);
+  if (aAbs.getState().stage !== 'classes' || aAbs.getState().absences !== 0) {
+    fail('reenrollSubject debe restaurar stage=classes y absences=0');
+  }
+
+  // Verificar bonus de biblioteca en nota final
+  const aNoLib = Ac.createAcademics();
+  for (let i = 0; i < 16; i++) aNoLib.attendClass(1 + i * 3, 9 * 60);
+  const resNoLib = aNoLib.submitExam(2, 5, expectedExamDay);
+
+  const aWithLib = Ac.createAcademics();
+  for (let i = 0; i < 16; i++) aWithLib.attendClass(1 + i * 3, 9 * 60);
+  for (let i = 0; i < 4; i++) aWithLib.studyInLibrary('matematica', false, 3);
+  const resWithLib = aWithLib.submitExam(2, 5, expectedExamDay);
+  if (!(resWithLib.grade > resNoLib.grade)) {
+    fail('Estudiar en biblioteca debería mejorar la nota del examen');
+  }
+
+  // Desaprobar -> recuperatorio; aprobar las 3 -> graduated
+  const failRes = a.submitExam(0, 5, expectedExamDay);
+  if (failRes.passed || failRes.retakeDay !== expectedExamDay + 3) {
+    fail('Con 0/5 sin biblioteca debería desaprobar y reprogramar');
+  }
+  for (let i = 0; i < 4; i++) a.studyInLibrary('matematica', true, 3);
+  const p1 = a.submitExam(5, 5, failRes.retakeDay);
+  if (!p1.passed || a.getCurrentSubject().id !== 'geometria') fail('Aprobar Matemática debe pasar a Geometría');
+  const gStart = a.getState().nextClassDay;
+  for (let i = 0; i < 16; i++) a.attendClass(gStart + i * 3, 9 * 60);
+  const p2 = a.submitExam(5, 5, a.getState().examDay);
+  if (!p2.passed || a.getCurrentSubject().id !== 'seminario') fail('Aprobar Geometría debe pasar a Seminario');
+  const sStart = a.getState().nextClassDay;
+  for (let i = 0; i < 16; i++) a.attendClass(sStart + i * 3, 9 * 60);
+  const p3 = a.submitExam(5, 5, a.getState().examDay);
+  if (!p3.passed || !p3.graduated || a.getState().stage !== 'graduated') fail('Aprobar Seminario debe graduar el ingreso');
+}
+
+// 4d. Verificar sistema de necesidades, dinero, tiendas y recuperación
+const Nd = ns.Needs;
+if (!Nd) {
+  fail('Falta ns.Needs');
+} else {
+  const n = Nd.createNeeds();
+  const s0 = n.getState();
+  if (s0.hunger !== 100 || s0.energy !== 100 || s0.bladder !== 100 || s0.money !== 12000) {
+    fail('Estado inicial de Needs incorrecto: ' + JSON.stringify(s0));
+  }
+  n.advance(600, { isRunning: true, isNight: true });
+  const sLow = n.getState();
+  if (sLow.hunger >= 100 || sLow.energy >= 100 || sLow.bladder >= 100) {
+    fail('Needs.advance debería bajar hunger, energy y bladder');
+  }
+  n.advance(5000, { isRunning: true, isNight: true });
+  if (!n.isExhausted() || n.getState().energy !== 0) {
+    fail('Needs debería clampear energy en 0 y marcar isExhausted()');
+  }
+  n.medicalRecovery();
+  if (n.getState().energy !== 55) fail('medicalRecovery debería restaurar energy a 55');
+  n.useToilet();
+  if (n.getState().bladder !== 100) fail('useToilet debería restaurar bladder a 100');
+  n.eatHome();
+  if (n.getState().hunger <= 25) fail('eatHome debería subir hunger');
+
+  const buyFood = n.buyItem('buffet', 'cafe');
+  if (!buyFood.ok || n.getState().money !== 12000 - 1200) fail('Compra en buffet falló');
+  const buyNote = n.buyItem('copiado', 'apunte_analisis');
+  if (!buyNote.ok || n.getState().inventory.length !== 1) fail('Compra en copiado debe ir al inventario');
+
+  const poor = Nd.createNeeds({ money: 100 });
+  if (poor.buyItem('buffet', 'menu').ok) fail('Compra sin saldo debería devolver ok: false');
+  const bonus = poor.sleepRecovery(true);
+  if (bonus !== 3500 || poor.getState().money !== 3600 || poor.getState().energy !== 100) {
+    fail('sleepRecovery(true) debería otorgar viático y restaurar energía a 100');
+  }
+
+  // Verificar duración de sesión en Biblioteca (3h = 60%, 40% baño -> corta a 2h)
+  const libFull = Nd.computeLibrarySession({ hunger: 100, energy: 100, bladder: 100 }, 10 * 60);
+  if (!libFull.canStudy || libFull.actualHours !== 3 || libFull.cost !== 60 || libFull.cutShort) {
+    fail('Con 100% en todo, biblioteca debe durar 3h y costar 60%');
+  }
+  const libCut = Nd.computeLibrarySession({ hunger: 100, energy: 100, bladder: 40 }, 10 * 60);
+  if (!libCut.canStudy || libCut.actualHours !== 2 || libCut.cost !== 40 || !libCut.cutShort || libCut.limitingStat !== 'bladder') {
+    fail('Con 40% de baño, biblioteca debe cortar exactamente a las 2h (-40%)');
+  }
+}
+
+// 4e. Verificar puntos clave de baño, tiendas y rescate en Enfermería
+const enf = scenes.enfermeria;
+if (!enf || !H.isTileWalkable(enf, 3, 3)) {
+  fail('enfermeria (3,3) debe ser caminable para el rescate por sueño 0%');
+}
+if (!depto.props.some(function (p) { return p.kind === PROP.TOILET && p.interact && p.interact.action === 'toilet'; })) {
+  fail('departamento debe tener PROP.TOILET con action: toilet');
+}
+if (!depto.props.some(function (p) { return p.kind === PROP.FRIDGE && p.interact && p.interact.action === 'eat_home'; })) {
+  fail('departamento debe tener PROP.FRIDGE con action: eat_home');
+}
+const cop = scenes.copiado;
+if (!cop || !cop.npcs.some(function (n) { return n.action === 'shop' && n.shop === 'copiado'; })) {
+  fail('copiado debe tener vendedor con shop: copiado');
+}
 
 // 5. Verificar Humanidades (100s PB) y Piso 1 DIIT (aulas 134..140)
 const s100 = scenes.sector_100;
@@ -233,6 +467,16 @@ templateTypes.forEach(function (type) {
   if (type === 'computer_lab') {
     if (!kinds.has(PROP.PC_DESK)) {
       fail('computer_lab debe tener mesas con computadoras');
+    }
+  }
+  if (type === 'buffet') {
+    if (!room.npcs.some(function (n) { return n.action === 'shop' && n.shop === 'buffet'; })) {
+      fail('buffet debe tener vendedor con shop: buffet');
+    }
+  }
+  if (type === 'restroom') {
+    if (!room.props.some(function (p) { return p.kind === PROP.TOILET && p.interact && p.interact.action === 'toilet'; })) {
+      fail('restroom debe tener PROP.TOILET con action: toilet');
     }
   }
   if (type === 'classroom' || type === 'computer_lab' || type === 'science_lab') {

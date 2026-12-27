@@ -432,7 +432,13 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
 
     // --- ENTRADA PRINCIPAL (FLORENCIO VARELA) ---
     H.fillRect(map, 22, 108, 6, 2, T.PATH_CENTRAL);
-    H.addLabel(map, 25, 111.5, 'AV. FLORENCIO VARELA  ·  ENTRADA PRINCIPAL', {
+    // Salida voluntaria en colectivo hacia el departamento del protagonista
+    H.addExitDoor(map, 24, 111, 'departamento', 7, 8, DIR.UP, '🚌 COLECTIVO A CASA');
+    H.addExitDoor(map, 25, 111, 'departamento', 7, 8, DIR.UP, null);
+    map.portals.forEach(function (p) {
+      if (p.targetScene === 'departamento') p.useBus = true;
+    });
+    H.addLabel(map, 25, 112.7, 'AV. FLORENCIO VARELA  ·  ENTRADA PRINCIPAL', {
       color: '#f5b82e',
       bg: 'rgba(0,70,40,0.92)',
       size: 11
@@ -497,11 +503,46 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       name: 'Tomás (Ingeniería · DIIT)',
       role: 'student',
       activity: '💻 DIIT',
-      chatter: ['¿Te toca en la 136?', 'Voy al Lab 132'],
+      chatter: ['¿Te toca en la 134?', 'Voy al Lab 132'],
       gender: 'male',
       dir: DIR.DOWN,
       config: { hairStyle: 'curly', hairColor: 'black', glasses: 'rect', topStyle: 'hoodie', topColor: 'navy' },
       dialog: 'En PB del 100s están los Laboratorios 131 a 133 con computadoras. ¡Y en el piso de arriba funciona el DIIT con las aulas 134 a 140!'
+    });
+
+    // Grupo de amigos charlando afuera del DIIT / 100s
+    H.addNPC(map, {
+      x: 41, y: 106,
+      name: 'Miziano Tesiano',
+      role: 'student',
+      activity: '💬 Charlando',
+      chatter: ['PCS es materia filtro', 'Posta te digo...'],
+      gender: 'male',
+      dir: DIR.RIGHT,
+      config: { hairStyle: 'short', hairColor: 'dkbrown', glasses: 'rect', topStyle: 'hoodie', topColor: 'charcoal', backpack: true },
+      dialog: 'PCS es materia filtro. Si no practicás código y diagramas desde el primer día, te pasa por arriba.'
+    });
+    H.addNPC(map, {
+      x: 43, y: 106,
+      name: 'Mica (DIIT)',
+      role: 'student',
+      activity: '💬 Charlando',
+      chatter: ['¿Estudiaron en biblioteca?', 'Sube re bien la nota'],
+      gender: 'female',
+      dir: DIR.LEFT,
+      config: { hairStyle: 'bangs', hairColor: 'brown', topStyle: 'unlam_jacket', topColor: 'unlam', backpack: true },
+      dialog: 'Coincido con Miziano Tesiano, PCS te liquida si te dormís. Para el ingreso de Ingeniería (Matemática, Geometría y Seminario), ir a la Biblioteca Leopoldo Marechal te mejora muchísimo la nota del examen.'
+    });
+    H.addNPC(map, {
+      x: 42, y: 107,
+      name: 'Nahu (DIIT)',
+      role: 'student',
+      activity: '💬 Charlando',
+      chatter: ['¡Arriba están 134 a 140!', 'A estudiar'],
+      gender: 'male',
+      dir: DIR.UP,
+      config: { hairStyle: 'curly', hairColor: 'black', topStyle: 'tshirt', topColor: 'navy', backpack: true },
+      dialog: 'Las aulas del ingreso de Ingeniería están acá arriba en el DIIT (134, 136 y 138). ¡No llegues tarde el día del examen porque te queda menos tiempo!'
     });
     H.addNPC(map, {
       x: 29, y: 89,

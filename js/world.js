@@ -34,7 +34,8 @@ window.UNLaM = window.UNLaM || {};
       M.buildLabsAB(),
       M.buildPoloTecnologico(),
       M.buildRadio(),
-      M.buildSectorAdmin()
+      M.buildSectorAdmin(),
+      M.buildDepartamento()
     ];
 
     list.forEach(function (map) {
@@ -49,9 +50,18 @@ window.UNLaM = window.UNLaM || {};
 
     // Campus Entrada Principal
     directory.push({
+      id: 'dir_depto',
+      title: '🏠 Mi Departamento',
+      subtitle: 'Tu casa en San Justo · Dormir o salir a la UNLaM',
+      category: 'building',
+      sceneId: 'departamento',
+      x: 7, y: 8, dir: ns.DIR.UP,
+      campusZone: { x: 24, y: 109 }
+    });
+    directory.push({
       id: 'dir_entrada',
       title: 'Entrada Principal (Florencio Varela)',
-      subtitle: 'Campus exterior · Spawn inicial',
+      subtitle: 'Campus exterior · Acceso principal',
       category: 'building',
       sceneId: 'campus_exterior',
       x: 24, y: 108, dir: ns.DIR.UP,
@@ -82,17 +92,17 @@ window.UNLaM = window.UNLaM || {};
         campusZone: map.campusZone
       });
 
-      // Indexar todas las puertas interiores (aulas, laboratorios, oficinas, estudios, etc.)
+      // Indexar todas las puertas interiores (aulas, laboratorios, oficinas, estudios, baños, etc.)
       map.portals.forEach(function (p) {
         if (p.targetScene !== 'dynamic_room' || !p.targetRoom) return;
         const room = p.targetRoom;
-        if (room.type === 'restroom') return;
         const isLab = room.type === 'computer_lab' || room.type === 'science_lab';
+        const isBath = room.type === 'restroom';
         directory.push({
           id: 'door_' + sid + '_' + room.id,
-          title: room.title,
-          subtitle: map.name + (room.type === 'computer_lab' ? ' · Laboratorio con PCs' : room.type === 'science_lab' ? ' · Lab. Ciencias' : ''),
-          category: isLab ? 'lab' : 'room',
+          title: isBath ? '🚽 ' + room.title : room.title,
+          subtitle: map.name + (room.type === 'computer_lab' ? ' · Laboratorio con PCs' : room.type === 'science_lab' ? ' · Lab. Ciencias' : isBath ? ' · Sanitarios' : ''),
+          category: isLab ? 'lab' : (isBath ? 'building' : 'room'),
           sceneId: sid,
           x: p.returnX !== undefined ? p.returnX : p.x,
           y: p.returnY !== undefined ? p.returnY : p.y,

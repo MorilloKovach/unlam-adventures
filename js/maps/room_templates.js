@@ -74,14 +74,14 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       if (id.indexOf('quim') !== -1 || title.indexOf('química') !== -1) return 'Química General';
       return pick(['Física Experimental', 'Microscopía Clínica', 'Química General', 'Prácticas de Salud'], hash);
     }
-    if (num >= 134 && num <= 140) {
+    if (num === 134) return 'Matemática (Ingreso)';
+    if (num === 136) return 'Geometría (Ingreso)';
+    if (num === 138) return 'Seminario (Ingreso)';
+    if (num >= 135 && num <= 140) {
       return pick([
-        'Análisis Matemático I',
-        'Álgebra y Geometría',
-        'Física I',
-        'Arquitectura de Computadoras',
-        'Sistemas Operativos',
-        'Ingeniería de Software'
+        'Matemática (Ingreso)',
+        'Geometría (Ingreso)',
+        'Seminario (Ingreso)'
       ], hash);
     }
     if (num >= 101 && num <= 130) {
@@ -591,7 +591,7 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     for (let x = 2; x < w - 2; x++) {
       H.addProp(map, x, 2, PROP.BUFFET_COUNTER, {
         solid: true,
-        interact: { title: 'Mostrador · ' + spec.title, text: 'Café caliente, medialunas, sándwiches de miga y menú del día para recargar energías.' }
+        interact: { action: 'shop', shop: 'buffet', title: 'Mostrador · ' + spec.title, text: 'Comprar café, medialunas, sándwiches o menú universitario.' }
       });
     }
     [[2, 5], [5, 5], [8, 5], [11, 5], [2, 8], [5, 8], [8, 8], [11, 8]].forEach(function (pos) {
@@ -608,8 +608,10 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       x: 6, y: 3,
       name: 'Personal del Buffet',
       role: 'staff',
-      activity: '☕ Atendiendo',
+      activity: '☕ Comprar comida',
       chatter: ['¡Saliendo un café!', 'Hay medialunas'],
+      action: 'shop',
+      shop: 'buffet',
       gender: 'female',
       dir: DIR.DOWN,
       config: makeProfConfig(true, hash),
@@ -701,7 +703,10 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       H.addProp(map, x, 1, PROP.SINK, { solid: true });
     });
     [2, 4, 6, 7].forEach(function (x) {
-      H.addProp(map, x, 4, PROP.TOILET, { solid: true });
+      H.addProp(map, x, 4, PROP.TOILET, {
+        solid: true,
+        interact: { action: 'toilet', title: 'Baño', text: 'Usar el baño (recupera 100%).' }
+      });
     });
     addDynamicExit(map, spec);
     return map;

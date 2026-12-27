@@ -216,10 +216,17 @@ window.UNLaM = window.UNLaM || {};
     FLAG_UNLAM: 'flag_unlam',
     LOCKER: 'locker',
     SOFA: 'sofa',
-    CLOCK_WALL: 'clock_wall'
+    CLOCK_WALL: 'clock_wall',
+    BED_HOME: 'bed_home',
+    FRIDGE: 'fridge',
+    STOVE: 'stove',
+    TV_STAND: 'tv_stand',
+    WARDROBE: 'wardrobe',
+    RUG_HOME: 'rug_home'
   };
 
   ns.PASSABLE_PROPS = new Set([
-    ns.PROP.MAT_GYM
+    ns.PROP.MAT_GYM,
+    ns.PROP.RUG_HOME
   ]);
 })(window.UNLaM);
