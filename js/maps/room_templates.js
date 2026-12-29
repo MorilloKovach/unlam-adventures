@@ -235,6 +235,49 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
 
     addDynamicExit(map, spec);
 
+    if (spec.liucaMode) {
+      // Salón vacío excepto Liuca y la chica
+      const findRow2Spot = function (preferX, avoidX) {
+        if (isSafeNPCSpot(map, preferX, 2) && preferX !== avoidX) return preferX;
+        for (let tx = 1; tx < w - 1; tx++) {
+          if (tx !== avoidX && isSafeNPCSpot(map, tx, 2)) return tx;
+        }
+        return preferX;
+      };
+      const liucaX = findRow2Spot(mid - 1, -1);
+      const girlX = findRow2Spot(mid + 1, liucaX);
+
+      H.addNPC(map, {
+        x: liucaX, y: 2,
+        name: 'Liuca',
+        role: 'student',
+        activity: '🗣️ six seveeeen',
+        proximityRadius: 14,
+        proximityText: 'six seveeeen',
+        chatter: ['six seveeeen'],
+        bubbleTimer: 0,
+        gender: 'male',
+        dir: DIR.RIGHT,
+        idleDir: DIR.RIGHT,
+        config: { hairStyle: 'curly', hairColor: 'black', topStyle: 'hoodie', topColor: 'charcoal', bottomStyle: 'jeans', backpack: false },
+        dialog: 'six seveeeen'
+      });
+
+      H.addNPC(map, {
+        x: girlX, y: 2,
+        name: 'Chica',
+        role: 'student',
+        activity: '😳 Escuchando',
+        chatter: ['¿Qué decís? jaja'],
+        gender: 'female',
+        dir: DIR.LEFT,
+        idleDir: DIR.LEFT,
+        config: { hairStyle: 'long', hairColor: 'brown', topStyle: 'unlam_jacket', topColor: 'unlam', bottomStyle: 'jeans', backpack: false },
+        dialog: '...'
+      });
+      return map;
+    }
+
     // Profesor/a dando clase frente al pizarrón
     const profFemale = (hash % 2 === 1);
     const profX = isSafeNPCSpot(map, mid, 2) ? mid : (isSafeNPCSpot(map, mid + 1, 2) ? mid + 1 : mid - 1);

@@ -775,6 +775,82 @@ if (!sDeep2.isDailyEventDone(2) || sDeep2.getState({}).dailyEventsCount !== 1) {
   fail('Round-trip eventos diarios en Story falló');
 }
 
+// 10. Verificar Liuca (salón random vacío + bloqueo permanente) y Buchu (curva -> PEB -> Saqué 10)
+const eligibleLiuca = World.getEligibleLiucaRoomIds();
+if (!Array.isArray(eligibleLiuca) || eligibleLiuca.length < 50) {
+  fail('World.getEligibleLiucaRoomIds() debe devolver > 50 salones elegibles');
+}
+['aula_134', 'aula_136', 'aula_138'].forEach(function (exId) {
+  if (eligibleLiuca.indexOf(exId) !== -1) {
+    fail('Liuca NO debe elegir el aula de Ingreso ' + exId);
+  }
+});
+const sampleRoomId = eligibleLiuca[0];
+const liucaRoom = World.getScene('dynamic_room', {
+  id: sampleRoomId,
+  title: 'Salón Random Test',
+  type: 'classroom',
+  liucaMode: true
+});
+if (!liucaRoom) {
+  fail('No se pudo construir salón con liucaMode: true');
+} else {
+  if (liucaRoom.npcs.length !== 2) {
+    fail('El salón de Liuca debe estar vacío excepto Liuca y la chica (2 NPCs), tiene ' + liucaRoom.npcs.length);
+  }
+  const lNpc = liucaRoom.npcs.find(function (n) { return n.name === 'Liuca'; });
+  const gNpc = liucaRoom.npcs.find(function (n) { return n.name === 'Chica'; });
+  if (!lNpc || lNpc.dialog !== 'six seveeeen' || lNpc.proximityText !== 'six seveeeen') {
+    fail('Liuca debe estar presente diciendo "six seveeeen"');
+  }
+  if (!gNpc) {
+    fail('La chica debe estar presente en el salón de Liuca');
+  }
+  checkNPCs(liucaRoom, 'liuca_room');
+}
+
+const sLB = St.createStory();
+sLB.initLiucaRoom(sampleRoomId, true);
+if (sLB.isRoomLocked(sampleRoomId)) fail('El salón de Liuca no debe estar bloqueado antes de entrar');
+sLB.lockLiucaRoom();
+if (!sLB.isRoomLocked(sampleRoomId)) fail('El salón de Liuca debe quedar bloqueado para siempre después de lockLiucaRoom');
+
+// Buchu en biblioteca (NO en campus_exterior)
+if (campus.npcs.some(function (n) { return n.name === 'Buchu'; })) {
+  fail('Buchu NO debe estar en campus_exterior; tiene que estar en biblioteca');
+}
+const buchuNpc = scenes.biblioteca.npcs.find(function (n) { return n.name === 'Buchu'; });
+if (!buchuNpc || String(buchuNpc.dialog || '').indexOf('Maldicion viejo, no puedo hallar el area bajo esta malnacida curva') === -1) {
+  fail('Falta NPC "Buchu" en biblioteca con el diálogo de la malnacida curva');
+}
+sLB.setBuchuTriggerDay(4);
+const bDay1 = sLB.getBuchuInteraction(1);
+if (bDay1.phase !== 'curve' || bDay1.text.indexOf('malnacida curva') === -1) {
+  fail('Buchu Día 1 debe hablar de la malnacida curva');
+}
+const bDay4 = sLB.getBuchuInteraction(4);
+if (bDay4.phase !== 'peb_nervous' || !Array.isArray(bDay4.choices) || bDay4.choices.length < 2) {
+  fail('Buchu en pebTriggerDay debe ofrecer opciones de diálogo');
+}
+const bAlt = sLB.applyBuchuChoice(4, 2);
+if (bAlt.reply.indexOf('PEB') !== -1 || sLB.getBuchuState().pebAskedDay !== null) {
+  fail('Si NO se pregunta por programación, Buchu debe dar otro diálogo y no avanzar el arco PEB');
+}
+const bProg = sLB.applyBuchuChoice(4, 0);
+if (bProg.reply.indexOf('Mañana dan las notas del parcial de PEB') === -1 || bProg.reply.indexOf('Seguro me saqué un 2') === -1) {
+  fail('Al preguntar por programación en pebTriggerDay debe responder sobre el parcial de PEB');
+}
+const bNext = sLB.applyBuchuChoice(5, 0);
+if (!bNext.gotTen || bNext.reply !== 'Saqué 10') {
+  fail('Al día siguiente al preguntar por programación debe responder "Saqué 10"');
+}
+
+const sLB2 = St.createStory();
+sLB2.restore(JSON.parse(JSON.stringify(sLB.serialize())));
+if (!sLB2.isRoomLocked(sampleRoomId) || !sLB2.getBuchuState().gotTenSeen) {
+  fail('Round-trip Liuca/Buchu en Story falló');
+}
+
 if (errors.length > 0) {
   console.error('VERIFICATION FAILED (' + errors.length + ' errors):');
   errors.forEach(function (e) { console.error('  - ' + e); });

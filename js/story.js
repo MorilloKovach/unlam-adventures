@@ -764,7 +764,9 @@ window.UNLaM = window.UNLaM || {};
     { id: 'plaza_visit', icon: '🌳', title: 'Vecino de San Justo', desc: 'Visitaste la Plaza General San Martín de San Justo.' },
     { id: 'kovacapp_5', icon: '📱', title: 'Influencer UNLaM', desc: 'Conectaste con 5 personas en KovacApp.' },
     { id: 'class_ace', icon: '📝', title: 'Mejor Promedio', desc: 'Sacaste comprensión sobresaliente tomando apuntes y ejercicios en clase.' },
-    { id: 'daily_survivor', icon: '🎲', title: 'Imprevistos de Cursada', desc: 'Resolviste 3 eventos aleatorios diarios.' }
+    { id: 'daily_survivor', icon: '🎲', title: 'Imprevistos de Cursada', desc: 'Resolviste 3 eventos aleatorios diarios.' },
+    { id: 'liuca_six_seven', icon: '🚪', title: 'Six Seveeeen', desc: 'Entraste al salón random donde estaba Liuca y te sacó rajando.' },
+    { id: 'buchu_ten', icon: '💯', title: 'Saqué 10', desc: 'Acompañaste a Buchu desde la malnacida curva hasta su 10 en PEB.' }
   ];
 
   function calcRank(affinity) {
@@ -790,6 +792,16 @@ window.UNLaM = window.UNLaM || {};
     const completedQuests = {};
     const achievements = {};
     const dailyEventsDone = {};
+    const liuca = {
+      roomId: null,
+      triggered: false,
+      lockedRoomId: null
+    };
+    const buchu = {
+      pebTriggerDay: 3 + Math.floor(Math.random() * 4),
+      pebAskedDay: null,
+      gotTenSeen: false
+    };
     const stats = {
       buffetPurchases: 0,
       apuntePurchases: 0,
@@ -846,6 +858,137 @@ window.UNLaM = window.UNLaM || {};
       rel.affinity = Math.min(120, rel.affinity + (pts || 0));
       rel.rank = calcRank(rel.affinity);
       return { affinity: rel.affinity, rank: rel.rank, rankUp: rel.rank > prevRank };
+    }
+
+    // --- Liuca (salón random bloqueado para siempre) ---
+    function initLiucaRoom(roomId, force) {
+      if (force) {
+        liuca.roomId = roomId || null;
+        liuca.triggered = false;
+        liuca.lockedRoomId = null;
+      } else if (!liuca.roomId && roomId) {
+        liuca.roomId = roomId;
+      }
+      return getLiucaState();
+    }
+
+    function getLiucaState() {
+      return {
+        roomId: liuca.roomId,
+        triggered: liuca.triggered,
+        lockedRoomId: liuca.lockedRoomId
+      };
+    }
+
+    function lockLiucaRoom() {
+      liuca.triggered = true;
+      liuca.lockedRoomId = liuca.roomId;
+      return getLiucaState();
+    }
+
+    function isRoomLocked(roomId) {
+      return !!(roomId && liuca.lockedRoomId && liuca.lockedRoomId === roomId);
+    }
+
+    // --- Buchu (curva -> PEB -> Saqué 10) ---
+    function getBuchuState() {
+      return {
+        pebTriggerDay: buchu.pebTriggerDay,
+        pebAskedDay: buchu.pebAskedDay,
+        gotTenSeen: buchu.gotTenSeen
+      };
+    }
+
+    function setBuchuTriggerDay(d) {
+      if (typeof d === 'number' && d >= 2) {
+        buchu.pebTriggerDay = Math.floor(d);
+      }
+    }
+
+    function getBuchuInteraction(day) {
+      const d = day || 1;
+      if (d < buchu.pebTriggerDay) {
+        return {
+          phase: 'curve',
+          speaker: 'Buchu',
+          text: 'Maldicion viejo, no puedo hallar el area bajo esta malnacida curva',
+          choices: null
+        };
+      }
+      if (buchu.pebAskedDay !== null && d >= buchu.pebAskedDay + 1) {
+        return {
+          phase: 'grade',
+          speaker: 'Buchu',
+          text: '¡Ey! Justo te cruzaba en el pasillo. ¿Qué onda?',
+          choices: [
+            { idx: 0, id: 'prog', label: '💻 Preguntarle cómo le fue en el parcial de PEB (programación)' },
+            { idx: 1, id: 'curve', label: '📈 Preguntarle por la curva de Análisis' },
+            { idx: 2, id: 'other', label: '🧉 Charlar de la cursada' }
+          ]
+        };
+      }
+      return {
+        phase: 'peb_nervous',
+        speaker: 'Buchu',
+        text: '¡Qué hacés viejo! Ando con la cabeza a mil hoy. ¿De qué querés hablar?',
+        choices: [
+          { idx: 0, id: 'prog', label: '💻 Preguntarle por programación (PEB)' },
+          { idx: 1, id: 'curve', label: '📈 Preguntarle por la curva de Análisis' },
+          { idx: 2, id: 'other', label: '🧉 Preguntarle cómo viene la semana' }
+        ]
+      };
+    }
+
+    function applyBuchuChoice(day, choiceIdx) {
+      const d = day || 1;
+      const inter = getBuchuInteraction(d);
+      if (!inter.choices) {
+        return { speaker: 'Buchu', reply: inter.text, gotTen: false };
+      }
+      const ch = inter.choices[choiceIdx] || inter.choices[0];
+      if (inter.phase === 'peb_nervous') {
+        if (ch.id === 'prog') {
+          if (buchu.pebAskedDay === null) buchu.pebAskedDay = d;
+          return {
+            speaker: 'Buchu',
+            reply: 'Mañana dan las notas del parcial de PEB, me quedé hasta el ultimo segundo, que nervios! Seguro me saqué un 2',
+            gotTen: false
+          };
+        }
+        if (ch.id === 'curve') {
+          return {
+            speaker: 'Buchu',
+            reply: 'Maldicion viejo, no puedo hallar el area bajo esta malnacida curva... ya probé sustitución y partes y nada.',
+            gotTen: false
+          };
+        }
+        return {
+          speaker: 'Buchu',
+          reply: 'Sobreviviendo a puro café del Buffet y repasos eternos en el DIIT.',
+          gotTen: false
+        };
+      }
+      // phase === 'grade'
+      if (ch.id === 'prog') {
+        buchu.gotTenSeen = true;
+        return {
+          speaker: 'Buchu',
+          reply: 'Saqué 10',
+          gotTen: true
+        };
+      }
+      if (ch.id === 'curve') {
+        return {
+          speaker: 'Buchu',
+          reply: 'La malnacida curva todavía me debe una explicación, pero hoy estoy demasiado contento como para enojarme.',
+          gotTen: false
+        };
+      }
+      return {
+        speaker: 'Buchu',
+        reply: 'Hoy amerita festejar con unas empanadas del Buffet o un helado en la Plaza de San Justo.',
+        gotTen: false
+      };
     }
 
     function unlockAchievement(id) {
@@ -1121,6 +1264,8 @@ window.UNLaM = window.UNLaM || {};
         completedQuests: Object.assign({}, completedQuests),
         achievements: Object.assign({}, achievements),
         dailyEventsDone: Object.assign({}, dailyEventsDone),
+        liuca: getLiucaState(),
+        buchu: getBuchuState(),
         stats: Object.assign({}, stats)
       };
     }
@@ -1158,6 +1303,20 @@ window.UNLaM = window.UNLaM || {};
           if (data.dailyEventsDone[k]) dailyEventsDone[k] = true;
         });
       }
+      if (data.liuca && typeof data.liuca === 'object') {
+        liuca.roomId = data.liuca.roomId || null;
+        liuca.triggered = !!data.liuca.triggered;
+        liuca.lockedRoomId = data.liuca.lockedRoomId || null;
+      } else {
+        liuca.roomId = null;
+        liuca.triggered = false;
+        liuca.lockedRoomId = null;
+      }
+      if (data.buchu && typeof data.buchu === 'object') {
+        buchu.pebTriggerDay = typeof data.buchu.pebTriggerDay === 'number' ? Math.max(2, Math.floor(data.buchu.pebTriggerDay)) : 3;
+        buchu.pebAskedDay = typeof data.buchu.pebAskedDay === 'number' ? Math.floor(data.buchu.pebAskedDay) : null;
+        buchu.gotTenSeen = !!data.buchu.gotTenSeen;
+      }
       if (data.stats && typeof data.stats === 'object') {
         stats.buffetPurchases = data.stats.buffetPurchases || 0;
         stats.apuntePurchases = data.stats.apuntePurchases || 0;
@@ -1180,6 +1339,14 @@ window.UNLaM = window.UNLaM || {};
       getDailyEvent,
       resolveDailyEvent,
       boostAffinity,
+      initLiucaRoom,
+      getLiucaState,
+      lockLiucaRoom,
+      isRoomLocked,
+      getBuchuState,
+      setBuchuTriggerDay,
+      getBuchuInteraction,
+      applyBuchuChoice,
       hasPerk,
       getState,
       serialize,

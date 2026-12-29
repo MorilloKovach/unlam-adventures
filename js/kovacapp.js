@@ -143,6 +143,20 @@ window.UNLaM = window.UNLaM || {};
         { label: '“Apertura italiana, clásica”', reply: 'Excelente elección, desarrollo rápido y seguro.', effects: { energy: 6 } },
         { label: '“Salgo improvisando”', reply: 'Como en los parciales, jaja. ¡Me gusta tu valentía!', effects: { energy: 8 } }
       ]
+    },
+    {
+      id: 'buchu',
+      name: 'Buchu',
+      handle: '@buchu.peb',
+      icon: '📈',
+      bio: 'Luchando contra integrales y parciales de PEB',
+      location: 'Biblioteca Leopoldo Marechal',
+      introDM: '¡Che viejo! Ya te tengo en KovacApp. Si descubrís el área bajo esa malnacida curva avisame.',
+      dmPrompt: '¿Vos también rendís PEB o todavía estás con el Ingreso?',
+      dmChoices: [
+        { label: '“Metiendo el Ingreso a full”', reply: '¡Éxitos viejo! Después cuando llegues a PEB preparate para sudar.', effects: { energy: 5 } },
+        { label: '“Suerte con esa integral”', reply: 'Gracias, la voy a necesitar más que el café del Buffet.', effects: { energy: 6 } }
+      ]
     }
   ];
 

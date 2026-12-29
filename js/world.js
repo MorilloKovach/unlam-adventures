@@ -124,8 +124,34 @@ window.UNLaM = window.UNLaM || {};
     });
   }
 
+  const EXCLUDED_LIUCA_ROOMS = new Set(['aula_134', 'aula_136', 'aula_138']);
+
+  function getEligibleLiucaRoomIds() {
+    const seen = new Set();
+    Object.keys(scenes).forEach(function (sid) {
+      const map = scenes[sid];
+      map.portals.forEach(function (p) {
+        if (p.targetScene !== 'dynamic_room' || !p.targetRoom) return;
+        const r = p.targetRoom;
+        if (r.type !== 'classroom' || !r.id) return;
+        if (EXCLUDED_LIUCA_ROOMS.has(r.id)) return;
+        seen.add(r.id);
+      });
+    });
+    return Array.from(seen);
+  }
+
+  function pickRandomLiucaRoomId() {
+    const list = getEligibleLiucaRoomIds();
+    if (list.length === 0) return null;
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
   function getScene(id, roomSpec) {
     if (id === 'dynamic_room' && roomSpec) {
+      if (roomSpec.liucaMode) {
+        return M.buildDynamicRoom(roomSpec);
+      }
       const key = roomSpec.id || roomSpec.title;
       if (!dynamicCache[key]) {
         dynamicCache[key] = M.buildDynamicRoom(roomSpec);
@@ -153,6 +179,8 @@ window.UNLaM = window.UNLaM || {};
     getScene,
     getAllStaticScenes,
     getDirectory,
-    getCampusMap
+    getCampusMap,
+    getEligibleLiucaRoomIds,
+    pickRandomLiucaRoomId
   };
 })(window.UNLaM);

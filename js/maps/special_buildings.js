@@ -62,6 +62,21 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       config: { hairStyle: 'curly', hairColor: 'blonde', topStyle: 'unlam_jacket', topColor: 'unlam' },
       dialog: 'Estoy buscando el catálogo de Física I para ver en qué estante está.'
     });
+    H.addNPC(map, {
+      x: 7, y: 10,
+      name: 'Buchu',
+      role: 'student',
+      kovacId: 'buchu',
+      interactionKind: 'buchu_arc',
+      activity: '📈 Integrales',
+      proximityRadius: 3.5,
+      proximityText: 'Maldicion viejo, no puedo hallar el area bajo esta malnacida curva',
+      chatter: ['Maldicion viejo, no puedo hallar el area bajo esta malnacida curva'],
+      gender: 'male',
+      dir: DIR.UP,
+      config: { hairStyle: 'short', hairColor: 'dkbrown', glasses: 'rect', topStyle: 'hoodie', topColor: 'burgundy', bottomStyle: 'jeans', backpack: true },
+      dialog: 'Maldicion viejo, no puedo hallar el area bajo esta malnacida curva'
+    });
 
     H.addExitDoor(map, 10, h - 1, 'campus_exterior', 42, 84, DIR.DOWN, 'SALIR CAMPUS');
     return map;

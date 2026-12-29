@@ -19,6 +19,10 @@ window.UNLaM = window.UNLaM || {};
     const kovac = ns.KovacApp ? ns.KovacApp.createKovacApp() : null;
     let currentRoomSpec = null;
     let dailyEventTimer = null;
+    let liucaSeq = null; // { phase: 'six_seven'|'notice'|'approach'|'dialogue', timer, liuca, girl, roomTitle }
+    if (story && ns.World && ns.World.pickRandomLiucaRoomId) {
+      story.initLiucaRoom(ns.World.pickRandomLiucaRoomId(), false);
+    }
     let warnedCurfewDay = -1;
     let warnedLow = { hunger: false, energy: false, bladder: false };
     let guardSeq = null;   // { npc, phase: 'approach'|'dialogue' }
@@ -145,6 +149,31 @@ window.UNLaM = window.UNLaM || {};
       if (kovac && cb.onKovacUpdate) {
         cb.onKovacUpdate(getKovacSnapshot());
       }
+      if (next.id === 'biblioteca' && story) {
+        const buchuNpc = next.npcs.find(function (n) { return n.interactionKind === 'buchu_arc'; });
+        if (buchuNpc) {
+          buchuNpc.proximityText = story.getBuchuState().gotTenSeen
+            ? '¡Saqué 10 en PEB!'
+            : 'Maldicion viejo, no puedo hallar el area bajo esta malnacida curva';
+        }
+      }
+      if (sceneId === 'dynamic_room' && o.roomSpec && o.roomSpec.liucaMode) {
+        const liucaNpc = next.npcs.find(function (n) { return n.name === 'Liuca'; });
+        const girlNpc = next.npcs.find(function (n) { return n.name === 'Chica'; });
+        if (liucaNpc && girlNpc) {
+          liucaNpc.proximityText = 'six seveeeen';
+          liucaNpc.proximityRadius = 14;
+          player.moving = false;
+          player.frame = 0;
+          liucaSeq = {
+            phase: 'six_seven',
+            timer: 1.5,
+            liuca: liucaNpc,
+            girl: girlNpc,
+            roomTitle: next.name
+          };
+        }
+      }
       if (next.id === 'plaza_san_justo' && story) {
         story.recordAction('visited_plaza', 1);
         grantAchievement('plaza_visit');
@@ -175,6 +204,13 @@ window.UNLaM = window.UNLaM || {};
 
     function fastTravel(entry) {
       if (entry.openRoom) {
+        if (story && story.isRoomLocked(entry.openRoom.id)) {
+          ns.Audio.playClick();
+          if (cb.onInteract) {
+            cb.onInteract('🚪 Salón bloqueado', 'Este salón quedó cerrado con llave para siempre después de que Liuca te sacó.');
+          }
+          return;
+        }
         returnStack.length = 0;
         returnStack.push({
           sceneId: entry.sceneId,
@@ -182,7 +218,10 @@ window.UNLaM = window.UNLaM || {};
           y: entry.y,
           dir: entry.dir !== undefined ? entry.dir : DIR.DOWN
         });
-        transitionTo('dynamic_room', { roomSpec: entry.openRoom });
+        const spec = (story && !story.getLiucaState().triggered && story.getLiucaState().roomId === entry.openRoom.id)
+          ? Object.assign({}, entry.openRoom, { liucaMode: true })
+          : entry.openRoom;
+        transitionTo('dynamic_room', { roomSpec: spec });
         return;
       }
       returnStack.length = 0;
@@ -301,13 +340,25 @@ window.UNLaM = window.UNLaM || {};
       }
 
       if (portal.targetScene === 'dynamic_room') {
+        const room = portal.targetRoom;
+        if (story && room && story.isRoomLocked(room.id)) {
+          ns.Audio.playClick();
+          ignorePortalTile = { tx: tp.tx, ty: tp.ty };
+          if (cb.onInteract) {
+            cb.onInteract('🚪 Salón bloqueado', 'Este salón quedó cerrado con llave para siempre después de que Liuca te sacó.');
+          }
+          return;
+        }
         returnStack.push({
           sceneId: currentScene.id,
           x: portal.returnX !== undefined ? portal.returnX : tp.tx,
           y: portal.returnY !== undefined ? portal.returnY : tp.ty,
           dir: portal.returnDir !== undefined ? portal.returnDir : DIR.DOWN
         });
-        transitionTo('dynamic_room', { roomSpec: portal.targetRoom });
+        const spec = (story && room && !story.getLiucaState().triggered && story.getLiucaState().roomId === room.id)
+          ? Object.assign({}, room, { liucaMode: true })
+          : room;
+        transitionTo('dynamic_room', { roomSpec: spec });
         return;
       }
 
@@ -374,6 +425,7 @@ window.UNLaM = window.UNLaM || {};
           hint: isProfHere ? assignedHint :
                 bestNpc.interactionKind === 'fabri_injustice' ? 'Charlar con Fabri (Injustice 2)' :
                 bestNpc.interactionKind === 'pet_dog' ? 'Acariciar a Firulais' :
+                bestNpc.interactionKind === 'buchu_arc' ? 'Hablar con Buchu' :
                 bestNpc.interactionKind === 'tutor_gabo' ? 'Repasar ejercicios · Gabo' :
                 bestNpc.interactionKind === 'santi_music' ? 'Escuchar guitarra · Santi' :
                 bestNpc.interactionKind === 'rolo_chess' ? 'Ajedrez · Rolo' :
@@ -606,6 +658,7 @@ window.UNLaM = window.UNLaM || {};
       guardSeq = null;
       passOutSeq = null;
       commuteSeq = null;
+      liucaSeq = null;
       returnStack.length = 0;
       if (data.scene && Array.isArray(data.scene.returnStack)) {
         data.scene.returnStack.forEach(function (r) { returnStack.push(r); });
@@ -642,6 +695,9 @@ window.UNLaM = window.UNLaM || {};
       if (story) {
         const fresh = ns.Story.createStory().serialize();
         story.restore(fresh);
+        if (ns.World && ns.World.pickRandomLiucaRoomId) {
+          story.initLiucaRoom(ns.World.pickRandomLiucaRoomId(), true);
+        }
       }
       if (kovac) {
         const freshK = ns.KovacApp.createKovacApp().serialize();
@@ -652,6 +708,7 @@ window.UNLaM = window.UNLaM || {};
       guardSeq = null;
       passOutSeq = null;
       commuteSeq = null;
+      liucaSeq = null;
       returnStack.length = 0;
       loadScene('departamento', { x: 7, y: 8, dir: DIR.UP });
       if (cb.onStoryUpdate) cb.onStoryUpdate(getStorySnapshot());
@@ -890,6 +947,32 @@ window.UNLaM = window.UNLaM || {};
           if (target.npc.kovacId) {
             unlockKovacContact(target.npc.kovacId);
           }
+        }
+        // Buchu (curva -> PEB -> Saqué 10)
+        if (target.npc && target.npc.interactionKind === 'buchu_arc' && story) {
+          const curDay = clock ? clock.getDay() : 1;
+          const inter = story.getBuchuInteraction(curDay);
+          if (!inter.choices || !cb.onChoiceDialogue) {
+            ns.Audio.playInteract();
+            cb.onInteract(inter.speaker, inter.text);
+            return true;
+          }
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue(inter, function (choiceIdx) {
+            const res = story.applyBuchuChoice(curDay, choiceIdx);
+            if (!res) return;
+            if (res.gotTen) {
+              target.npc.proximityText = '¡Saqué 10 en PEB!';
+              grantAchievement('buchu_ten');
+              if (kovac) {
+                kovac.addSystemPost('buchu', 'Confirmado: Saqué 10 en el parcial de PEB 💯🔥', curDay);
+                if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+              }
+            }
+            saveGame(true);
+            cb.onInteract(res.speaker, res.reply);
+          });
+          return true;
         }
         // Gabo (Tutor de ejercicios en Plaza de San Justo)
         if (target.npc && target.npc.interactionKind === 'tutor_gabo' && cb.onChoiceDialogue) {
@@ -1778,6 +1861,86 @@ window.UNLaM = window.UNLaM || {};
       }
     }
 
+    function updateLiucaSequence(dt) {
+      if (!liucaSeq) return;
+      const l = liucaSeq.liuca;
+      const g = liucaSeq.girl;
+
+      if (liucaSeq.phase === 'six_seven') {
+        liucaSeq.timer -= dt;
+        if (liucaSeq.timer <= 0) {
+          liucaSeq.phase = 'notice';
+          liucaSeq.timer = 0.65;
+          l.dir = DIR.DOWN;
+          g.dir = DIR.DOWN;
+          l.proximityText = '¡¿EH?! ¡Salí de acá!';
+          g.proximityText = '¡Uh, entró alguien!';
+          g.proximityRadius = 14;
+          ns.Audio.playInteract();
+        }
+        return;
+      }
+
+      if (liucaSeq.phase === 'notice') {
+        liucaSeq.timer -= dt;
+        if (liucaSeq.timer <= 0) {
+          liucaSeq.phase = 'approach';
+        }
+        return;
+      }
+
+      if (liucaSeq.phase === 'approach') {
+        const ddx = player.x - l.px;
+        const ddy = player.y - l.py;
+        const dist = Math.hypot(ddx, ddy);
+        if (dist <= TILE * 1.05) {
+          liucaSeq.phase = 'dialogue';
+          l.frame = 0;
+          const rTitle = liucaSeq.roomTitle;
+          const onDone = function () {
+            liucaSeq = null;
+            if (story) story.lockLiucaRoom();
+            grantAchievement('liuca_six_seven');
+            if (kovac) {
+              kovac.addSystemPost('kovac', 'Rumores en el pasillo: Liuca trabó con llave el ' + rTitle + ' después del momento "six seveeeen" 🚪', clock ? clock.getDay() : 1);
+              if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+            }
+            saveGame(true);
+            const prev = returnStack.pop();
+            if (prev) {
+              transitionTo(prev.sceneId, { x: prev.x, y: prev.y, dir: prev.dir });
+            } else {
+              transitionTo('campus_exterior', { x: 24, y: 108, dir: DIR.UP });
+            }
+            setTimeout(function () {
+              if (cb.onBanner) {
+                cb.onBanner('🔒 Salón bloqueado para siempre', 'Liuca cerró el ' + rTitle + ' desde adentro.');
+              }
+            }, 420);
+          };
+          if (cb.onInteract) {
+            cb.onInteract('Liuca', '¡Ey! ¿Qué hacés acá? ¡Estábamos solos! ¡Salí ya de este salón y no vuelvas!', onDone);
+          } else {
+            onDone();
+          }
+          return;
+        }
+        const spd = 148;
+        const step = Math.min(dist, spd * dt);
+        l.px += (ddx / dist) * step;
+        l.py += (ddy / dist) * step;
+        l.x = Math.round(l.px / TILE);
+        l.y = Math.round(l.py / TILE);
+        if (Math.abs(ddx) >= Math.abs(ddy)) {
+          l.dir = ddx < 0 ? DIR.LEFT : DIR.RIGHT;
+        } else {
+          l.dir = ddy < 0 ? DIR.UP : DIR.DOWN;
+        }
+        l.walkTimer = (l.walkTimer || 0) + dt * 1.4;
+        l.frame = Math.floor(l.walkTimer * 6) % 4;
+      }
+    }
+
     function update(dt) {
       if (portalCooldown > 0) portalCooldown -= dt;
 
@@ -1809,6 +1972,11 @@ window.UNLaM = window.UNLaM || {};
 
       if (guardSeq) {
         updateGuardSequence(dt);
+        return;
+      }
+
+      if (liucaSeq) {
+        updateLiucaSequence(dt);
         return;
       }
 
