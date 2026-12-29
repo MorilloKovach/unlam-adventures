@@ -26,11 +26,15 @@ const scripts = [
   'js/time.js',
   'js/needs.js',
   'js/academics.js',
+  'js/story.js',
+  'js/kovacapp.js',
+  'js/save.js',
   'js/maps/map_helpers.js',
   'js/maps/campus.js',
   'js/maps/sectors_south.js',
   'js/maps/sectors_mid_north.js',
   'js/maps/special_buildings.js',
+  'js/maps/plaza_san_justo.js',
   'js/maps/room_templates.js',
   'js/world.js'
 ];
@@ -347,6 +351,62 @@ if (!Ac) {
   if (!p3.passed || !p3.graduated || a.getState().stage !== 'graduated') fail('Aprobar Seminario debe graduar el ingreso');
 }
 
+// 4c4. Verificar Grupo de Estudio (4 compañeros con storyId), decisiones, perks, misiones y guardado round-trip
+['miziano', 'mica', 'nahu', 'lucia'].forEach(function (sid) {
+  if (!campus.npcs.some(function (n) { return n.storyId === sid; })) {
+    fail('Falta NPC con storyId "' + sid + '" en campus_exterior');
+  }
+});
+
+const St = ns.Story;
+if (!St || !ns.Save) {
+  fail('Falta ns.Story o ns.Save');
+} else {
+  const s = St.createStory();
+  // Completar 3 eventos de rango por compañero hasta llegar a Rango 3
+  ['miziano', 'mica', 'nahu', 'lucia'].forEach(function (cid) {
+    for (let step = 0; step < 3; step++) {
+      const inter = s.getInteraction(cid, { day: step + 1, money: 5000 });
+      if (!inter || !Array.isArray(inter.choices) || inter.choices.length < 2) {
+        fail('Evento ' + step + ' de ' + cid + ' debe devolver al menos 2 choices');
+        break;
+      }
+      s.applyChoice(cid, 0, inter.eventKey, step + 1);
+    }
+  });
+  if (!s.hasPerk('exam_hints') || !s.hasPerk('library_boost') || !s.hasPerk('discount') || !s.hasPerk('extra_allowance')) {
+    fail('Los 4 perks deberían desbloquearse al alcanzar Rango 3 con los 4 compañeros');
+  }
+  const qRes = s.evaluateQuests({ academics: { grades: {}, classesAttended: 0, stage: 'classes' }, needs: { inventory: [] } });
+  if (!qRes.newlyCompleted.some(function (q) { return q.id === 'q_meet_group'; })) {
+    fail('q_meet_group debería completarse tras hablar con Miziano, Mica y Nahu');
+  }
+
+  // Round-trip de serialización JSON en los 4 módulos
+  const c1 = ns.Time.createClock({ day: 7, minutes: 945, speedMult: 3 });
+  const n1 = ns.Needs.createNeeds({ hunger: 62, energy: 48, bladder: 71, money: 8450, inventory: [{ id: 'apunte_analisis', name: 'Apunte', icon: '📄', qty: 1 }] });
+  const a1 = ns.Academics.createAcademics();
+  a1.attendClass(1, 8 * 60);
+  a1.studyInLibrary('matematica', true, 3);
+
+  const blob = JSON.parse(JSON.stringify({
+    clock: c1.serialize(),
+    needs: n1.serialize(),
+    academics: a1.serialize(),
+    story: s.serialize()
+  }));
+
+  const c2 = ns.Time.createClock(); c2.restore(blob.clock);
+  const n2 = ns.Needs.createNeeds(); n2.restore(blob.needs);
+  const a2 = ns.Academics.createAcademics(); a2.restore(blob.academics);
+  const s2 = St.createStory(); s2.restore(blob.story);
+
+  if (c2.getDay() !== 7 || c2.getMinutes() !== 945 || c2.getSpeedMult() !== 3) fail('Round-trip Time falló');
+  if (n2.getState().money !== 8450 || n2.getState().hunger !== 62 || n2.getState().inventory.length !== 1) fail('Round-trip Needs falló');
+  if (a2.getState().classesAttended !== 1 || a2.getState().nextClassDay !== 4 || a2.getState().librarySessions.matematica !== 4.5) fail('Round-trip Academics falló');
+  if (!s2.hasPerk('discount') || !s2.getState({}).mainQuests[0].done) fail('Round-trip Story falló');
+}
+
 // 4d. Verificar sistema de necesidades, dinero, tiendas y recuperación
 const Nd = ns.Needs;
 if (!Nd) {
@@ -503,6 +563,217 @@ dir.forEach(function (entry) {
     fail('Directory entry "' + entry.title + '" spawn (' + entry.x + ',' + entry.y + ') en ' + entry.sceneId + ' NO es caminable');
   }
 });
+
+// 8. Verificar Fabri en Dirección de Alumnos (Wi-Fi + Injustice 2) y extras del campus
+const dirAlumnos = World.getScene('dynamic_room', {
+  id: 'dir_alumnos',
+  title: 'Dirección de Alumnos',
+  subtitle: 'Sector 309–349',
+  type: 'office',
+  parentScene: 'sector_300_econ'
+});
+if (!dirAlumnos) {
+  fail('No se pudo construir room_dir_alumnos');
+} else {
+  const fabri = dirAlumnos.npcs.find(function (n) { return n.name === 'Fabri'; });
+  if (!fabri) {
+    fail('Falta NPC "Fabri" en room_dir_alumnos');
+  } else {
+    if (!H.isTileWalkable(dirAlumnos, fabri.x, fabri.y)) {
+      fail('Fabri en room_dir_alumnos NO está en un tile caminable');
+    }
+    if (fabri.x === dirAlumnos.defaultSpawn.x && fabri.y === dirAlumnos.defaultSpawn.y) {
+      fail('Fabri pisa defaultSpawn en room_dir_alumnos');
+    }
+    if (H.getPortalAt(dirAlumnos, fabri.x, fabri.y)) {
+      fail('Fabri pisa portal de salida en room_dir_alumnos');
+    }
+    if (!fabri.proximityText || fabri.proximityText.indexOf('Wi-Fi') === -1 || fabri.proximityText.indexOf('Injustice 2') === -1) {
+      fail('Fabri proximityText debe mencionar Wi-Fi e Injustice 2');
+    }
+    if (!fabri.dialog || fabri.dialog.indexOf('Wi-Fi') === -1 || fabri.dialog.indexOf('Injustice 2') === -1) {
+      fail('Fabri dialog debe mencionar Wi-Fi e Injustice 2');
+    }
+    if (fabri.interactionKind !== 'fabri_injustice') {
+      fail('Fabri debe tener interactionKind: fabri_injustice');
+    }
+  }
+}
+
+// Verificar Firulais, Cartelera y Dispenser en campus_exterior
+const firulais = campus.npcs.find(function (n) { return n.name === 'Firulais (Perro UNLaM)'; });
+if (!firulais || firulais.spriteKind !== 'dog' || firulais.interactionKind !== 'pet_dog') {
+  fail('Falta NPC "Firulais (Perro UNLaM)" con spriteKind: dog e interactionKind: pet_dog en campus_exterior');
+}
+if (!campus.props.some(function (p) { return p.kind === PROP.NOTICE_BOARD && p.interact && p.interact.action === 'notice_board'; })) {
+  fail('campus_exterior debe tener PROP.NOTICE_BOARD interactivo');
+}
+if (!campus.props.some(function (p) { return p.kind === PROP.WATER_DISPENSER && p.interact && p.interact.action === 'water_dispenser'; })) {
+  fail('campus_exterior debe tener PROP.WATER_DISPENSER interactivo');
+}
+if (!scenes.sector_300_econ.props.some(function (p) { return p.kind === PROP.WATER_DISPENSER; })) {
+  fail('sector_300_econ debe tener PROP.WATER_DISPENSER');
+}
+if (!scenes.sector_100.props.some(function (p) { return p.kind === PROP.WATER_DISPENSER; })) {
+  fail('sector_100 debe tener PROP.WATER_DISPENSER');
+}
+if (!scenes.biblioteca.props.some(function (p) { return p.kind === PROP.WATER_DISPENSER; })) {
+  fail('biblioteca debe tener PROP.WATER_DISPENSER');
+}
+
+// Verificar clima en ns.Time (WEATHERS y round-trip)
+if (!Array.isArray(Tm.WEATHERS) || Tm.WEATHERS.length < 3) {
+  fail('ns.Time.WEATHERS debe tener al menos 3 climas');
+} else {
+  const cw1 = Tm.createClock({ day: 2, minutes: 600, weather: 'rain' });
+  if (cw1.getWeather().id !== 'rain' || cw1.getState().weather.id !== 'rain') {
+    fail('Clock debe inicializar y exponer weather=rain');
+  }
+  const cw2 = Tm.createClock();
+  cw2.restore(JSON.parse(JSON.stringify(cw1.serialize())));
+  if (cw2.getWeather().id !== 'rain') {
+    fail('Round-trip weather en ns.Time falló');
+  }
+}
+
+// Verificar Termo y Mate en ns.Needs
+const nm = Nd.createNeeds({ money: 10000, energy: 50, hunger: 50, bladder: 80 });
+if (nm.refillMate().ok) fail('No debería poder recargar mate sin comprarlo');
+const boughtMate = nm.buyItem('buffet', 'termo_mate');
+if (!boughtMate.ok || !nm.getState().hasMate || nm.getState().mateCharges !== 3) {
+  fail('Comprar termo_mate debe dejar hasMate=true y mateCharges=3');
+}
+if (nm.buyItem('buffet', 'termo_mate').ok) {
+  fail('No debería permitir comprar termo_mate duplicado');
+}
+const drink1 = nm.drinkMate();
+if (!drink1.ok || drink1.mateCharges !== 2 || nm.getState().energy !== 66) {
+  fail('drinkMate debe bajar mateCharges a 2 y subir energía +16');
+}
+const nm2 = Nd.createNeeds();
+nm2.restore(JSON.parse(JSON.stringify(nm.serialize())));
+if (!nm2.getState().hasMate || nm2.getState().mateCharges !== 2) {
+  fail('Round-trip mateCharges en ns.Needs falló');
+}
+nm2.drinkMate();
+nm2.drinkMate();
+if (nm2.drinkMate().ok) fail('Con 0 cebadas drinkMate debe devolver ok=false');
+if (!nm2.refillMate().ok || nm2.getState().mateCharges !== 3) fail('refillMate debe restaurar mateCharges=3');
+
+// Verificar logros y misión secundaria sq_fabri en ns.Story
+if (!Array.isArray(St.ACHIEVEMENTS) || St.ACHIEVEMENTS.length < 8) {
+  fail('ns.Story.ACHIEVEMENTS debe tener al menos 8 logros');
+} else {
+  const sa = St.createStory();
+  const u1 = sa.unlockAchievement('fabri_wifi');
+  const uDup = sa.unlockAchievement('fabri_wifi');
+  if (!u1 || uDup !== null) fail('unlockAchievement debe desbloquear una sola vez');
+  sa.recordAction('met_fabri', 1);
+  const qFabri = sa.evaluateQuests({ academics: {}, needs: {} });
+  if (!qFabri.newlyCompleted.some(function (q) { return q.id === 'sq_fabri'; })) {
+    fail('sq_fabri debería completarse tras recordAction("met_fabri", 1)');
+  }
+  const sa2 = St.createStory();
+  sa2.restore(JSON.parse(JSON.stringify(sa.serialize())));
+  if (sa2.getState({}).unlockedCount !== 1 || !sa2.getState({}).sideQuests.some(function (q) { return q.id === 'sq_fabri' && q.done; })) {
+    fail('Round-trip logros y sq_fabri en ns.Story falló');
+  }
+}
+
+// 9. Verificar Plaza de San Justo, Clases interactivas, KovacApp y Eventos diarios
+const plaza = scenes.plaza_san_justo;
+if (!plaza) {
+  fail('Falta escena plaza_san_justo');
+} else {
+  if (plaza.npcs.length < 8) {
+    fail('plaza_san_justo debería tener al menos 8 NPCs, tiene ' + plaza.npcs.length);
+  }
+  ['Kovac', 'Brenda (Arquitectura)', 'Gabo (Tutor Matemática)', 'Santi (Músico)', 'Rolo (Ajedrecista)', 'Meli (La Peatonal)'].forEach(function (name) {
+    if (!plaza.npcs.some(function (n) { return n.name === name; })) {
+      fail('Falta NPC "' + name + '" en plaza_san_justo');
+    }
+  });
+  if (!plaza.portals.some(function (p) { return p.useBusTo === 'campus_exterior'; })) {
+    fail('plaza_san_justo debe tener parada con useBusTo: campus_exterior');
+  }
+  if (!plaza.portals.some(function (p) { return p.useBusTo === 'departamento'; })) {
+    fail('plaza_san_justo debe tener parada con useBusTo: departamento');
+  }
+  if (!campus.portals.some(function (p) { return p.useBusTo === 'plaza_san_justo'; })) {
+    fail('campus_exterior debe tener parada con useBusTo: plaza_san_justo');
+  }
+  if (!dir.some(function (e) { return e.sceneId === 'plaza_san_justo'; })) {
+    fail('WORLD_DIRECTORY debe incluir plaza_san_justo');
+  }
+}
+
+if (!Nd.SHOPS.kiosco_plaza || Nd.SHOPS.kiosco_plaza.items.length < 5) {
+  fail('Falta tienda kiosco_plaza con productos en ns.Needs.SHOPS');
+}
+
+// Clases interactivas con apuntes y ejercicios + bonus en examen
+const aCls = Ac.createAcademics();
+const sData = aCls.getClassSessionData();
+if (!sData || !sData.topic || sData.noteCards.length !== 6 || sData.exercises.length !== 3) {
+  fail('getClassSessionData debe devolver tema, 6 noteCards y 3 ejercicios');
+}
+for (let i = 0; i < 16; i++) {
+  const rr = aCls.attendClass(1 + i * 3, 8 * 60, { notesCorrect: 3, exercisesCorrect: 3, speedBonus: 1 });
+  if (!rr.ok || rr.earnedPoints <= 0) fail('attendClass con performance falló en clase ' + (i + 1));
+}
+if (aCls.getClassBonus('matematica') !== 3) {
+  fail('Con desempeño perfecto en 16 clases el classBonus debe ser 3, dio ' + aCls.getClassBonus('matematica'));
+}
+const aCls2 = Ac.createAcademics();
+aCls2.restore(JSON.parse(JSON.stringify(aCls.serialize())));
+if (aCls2.getClassBonus('matematica') !== 3) {
+  fail('Round-trip classNotesScore en Academics falló');
+}
+const exWithClassBonus = aCls2.submitExam(1, 5, aCls2.getState().examDay);
+if (!exWithClassBonus || exWithClassBonus.classBonus !== 3 || !exWithClassBonus.passed) {
+  fail('submitExam debe sumar classBonus=3 en la nota final');
+}
+const tutorRes = aCls2.addTutorBoost('geometria', 12);
+if (!tutorRes.ok || tutorRes.classBonus < 1) {
+  fail('addTutorBoost debe incrementar classNotesScore y classBonus');
+}
+
+// KovacApp red social
+if (!ns.KovacApp || ns.KovacApp.CONTACTS.length < 10) {
+  fail('ns.KovacApp debe existir y tener al menos 10 contactos');
+} else {
+  const ka = ns.KovacApp.createKovacApp();
+  if (!ka.unlockContact('fabri', 1)) fail('unlockContact("fabri") debería desbloquear nuevo contacto');
+  if (ka.unlockContact('fabri', 1) !== null) fail('unlockContact duplicado debe devolver null');
+  const lk = ka.likePost(ka.getState(1).posts[0].id);
+  if (!lk.ok) fail('likePost debe funcionar en el primer like');
+  const pp = ka.publishPlayerPost(0, 'Tester', 1);
+  if (!pp.ok || ka.publishPlayerPost(1, 'Tester', 1).ok) fail('publishPlayerPost debe permitir 1 post por día');
+  const dm = ka.replyDM('kovac', 0, 1);
+  if (!dm.ok || ka.replyDM('kovac', 1, 1).ok) fail('replyDM debe funcionar una vez por día');
+  const pg = ka.pingContact('fabri', 1);
+  if (!pg.ok) fail('pingContact debe funcionar en contacto desbloqueado');
+  const ka2 = ns.KovacApp.createKovacApp();
+  ka2.restore(JSON.parse(JSON.stringify(ka.serialize())));
+  if (ka2.getState(1).unlockedCount !== 2 || ka2.getState(1).posts[0].authorId !== 'player') {
+    fail('Round-trip KovacApp falló');
+  }
+}
+
+// Story ampliada: 7 compañeros, 12 eventos diarios, 12 logros
+if (St.COMPANIONS.length < 7) fail('St.COMPANIONS debe tener al menos 7 compañeros');
+if (!Array.isArray(St.DAILY_EVENTS) || St.DAILY_EVENTS.length < 12) fail('St.DAILY_EVENTS debe tener al menos 12 eventos diarios');
+if (St.ACHIEVEMENTS.length < 12) fail('St.ACHIEVEMENTS debe tener al menos 12 logros');
+const sDeep = St.createStory();
+const de1 = sDeep.getDailyEvent(2);
+if (!de1 || !de1.event || de1.done) fail('getDailyEvent(2) debe devolver evento pendiente');
+const deRes = sDeep.resolveDailyEvent(2, 0);
+if (!deRes || !sDeep.isDailyEventDone(2)) fail('resolveDailyEvent debe marcar el día como resuelto');
+const sDeep2 = St.createStory();
+sDeep2.restore(JSON.parse(JSON.stringify(sDeep.serialize())));
+if (!sDeep2.isDailyEventDone(2) || sDeep2.getState({}).dailyEventsCount !== 1) {
+  fail('Round-trip eventos diarios en Story falló');
+}
 
 if (errors.length > 0) {
   console.error('VERIFICATION FAILED (' + errors.length + ' errors):');

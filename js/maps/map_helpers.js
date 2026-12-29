@@ -154,6 +154,12 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       dialog: spec.dialog,
       action: spec.action || null,
       shop: spec.shop || null,
+      storyId: spec.storyId || null,
+      kovacId: spec.kovacId || spec.storyId || null,
+      proximityText: spec.proximityText || null,
+      proximityRadius: spec.proximityRadius || 0,
+      spriteKind: spec.spriteKind || null,
+      interactionKind: spec.interactionKind || null,
       config: Object.assign({}, baseCfg, spec.config || {})
     });
   }

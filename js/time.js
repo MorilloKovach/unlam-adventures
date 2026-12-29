@@ -13,6 +13,23 @@ window.UNLaM = window.UNLaM || {};
   const CURFEW = 23 * 60;         // 23:00
   const WAKE_MINUTES = 5 * 60;    // 05:00
 
+  const WEATHERS = [
+    { id: 'sunny', label: 'Soleado', icon: '☀️' },
+    { id: 'cloudy', label: 'Nublado', icon: '⛅' },
+    { id: 'rain', label: 'Lluvia', icon: '🌧️' }
+  ];
+
+  function getWeatherById(id) {
+    return WEATHERS.find(function (w) { return w.id === id; }) || WEATHERS[0];
+  }
+
+  function rollWeatherId() {
+    const r = Math.random();
+    if (r < 0.55) return 'sunny';
+    if (r < 0.80) return 'cloudy';
+    return 'rain';
+  }
+
   function normalizeMinutes(m) {
     let v = m % DAY_MINUTES;
     if (v < 0) v += DAY_MINUTES;
@@ -121,6 +138,12 @@ window.UNLaM = window.UNLaM || {};
     let day = o.day || 1;
     let minutes = o.minutes !== undefined ? o.minutes : WAKE_MINUTES;
     let speedMult = o.speedMult !== undefined ? o.speedMult : 1; // 1, 3, 0
+    let weatherId = o.weather && WEATHERS.some(function (w) { return w.id === o.weather; }) ? o.weather : 'sunny';
+
+    function rollWeather() {
+      weatherId = rollWeatherId();
+      return weatherId;
+    }
 
     function advance(dt) {
       if (speedMult <= 0) return false;
@@ -128,6 +151,7 @@ window.UNLaM = window.UNLaM || {};
       if (minutes >= DAY_MINUTES) {
         minutes -= DAY_MINUTES;
         day += 1;
+        rollWeather();
         return true;
       }
       return false;
@@ -142,6 +166,7 @@ window.UNLaM = window.UNLaM || {};
       while (minutes >= DAY_MINUTES) {
         minutes -= DAY_MINUTES;
         day += 1;
+        rollWeather();
       }
       while (minutes < 0) {
         minutes += DAY_MINUTES;
@@ -153,6 +178,7 @@ window.UNLaM = window.UNLaM || {};
       // Si ya es madrugada antes de las 06:50, despierta el mismo día; si no, al día siguiente
       if (minutes >= WAKE_MINUTES) {
         day += 1;
+        rollWeather();
       }
       minutes = WAKE_MINUTES;
     }
@@ -161,6 +187,7 @@ window.UNLaM = window.UNLaM || {};
       if (targetDay && targetDay > day) {
         day = targetDay;
         minutes = WAKE_MINUTES;
+        rollWeather();
         return;
       }
       sleepToMorning();
@@ -174,6 +201,17 @@ window.UNLaM = window.UNLaM || {};
       return speedMult;
     }
 
+    function getWeather() {
+      return getWeatherById(weatherId);
+    }
+
+    function setWeather(id) {
+      if (WEATHERS.some(function (w) { return w.id === id; })) {
+        weatherId = id;
+      }
+      return getWeather();
+    }
+
     function getState() {
       const phase = getPhase(minutes);
       return {
@@ -181,12 +219,27 @@ window.UNLaM = window.UNLaM || {};
         minutes,
         formatted: formatTime(minutes),
         phase,
+        weather: getWeather(),
         speedMult,
         isMorningRush: isMorningRush(minutes),
         isCurfewWarning: isCurfewWarning(minutes),
         isCurfew: isCurfew(minutes),
         isCampusOpen: isCampusOpen(minutes)
       };
+    }
+
+    function serialize() {
+      return { day, minutes, speedMult, weather: weatherId };
+    }
+
+    function restore(data) {
+      if (!data || typeof data !== 'object') return;
+      if (typeof data.day === 'number' && data.day >= 1) day = Math.floor(data.day);
+      if (typeof data.minutes === 'number') minutes = normalizeMinutes(data.minutes);
+      if (typeof data.speedMult === 'number' && [0, 1, 3, 6].indexOf(data.speedMult) !== -1) speedMult = data.speedMult;
+      if (typeof data.weather === 'string' && WEATHERS.some(function (w) { return w.id === data.weather; })) {
+        weatherId = data.weather;
+      }
     }
 
     return {
@@ -196,7 +249,11 @@ window.UNLaM = window.UNLaM || {};
       sleepToMorning,
       sleepToDay,
       cycleSpeed,
+      getWeather,
+      setWeather,
       getState,
+      serialize,
+      restore,
       getDay: function () { return day; },
       getMinutes: function () { return minutes; },
       getSpeedMult: function () { return speedMult; }
@@ -211,6 +268,7 @@ window.UNLaM = window.UNLaM || {};
     SUNSET_START,
     CURFEW_WARN,
     CURFEW,
+    WEATHERS,
     formatTime,
     getPhase,
     isMorningRush,

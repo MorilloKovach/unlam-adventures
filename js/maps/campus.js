@@ -432,11 +432,13 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
 
     // --- ENTRADA PRINCIPAL (FLORENCIO VARELA) ---
     H.fillRect(map, 22, 108, 6, 2, T.PATH_CENTRAL);
-    // Salida voluntaria en colectivo hacia el departamento del protagonista
+    // Salida voluntaria en colectivo hacia el departamento o Plaza de San Justo
+    H.addExitDoor(map, 22, 111, 'plaza_san_justo', 29, 14, DIR.LEFT, '🌳 PLAZA SAN JUSTO');
     H.addExitDoor(map, 24, 111, 'departamento', 7, 8, DIR.UP, '🚌 COLECTIVO A CASA');
     H.addExitDoor(map, 25, 111, 'departamento', 7, 8, DIR.UP, null);
     map.portals.forEach(function (p) {
       if (p.targetScene === 'departamento') p.useBus = true;
+      if (p.targetScene === 'plaza_san_justo') p.useBusTo = 'plaza_san_justo';
     });
     H.addLabel(map, 25, 112.7, 'AV. FLORENCIO VARELA  ·  ENTRADA PRINCIPAL', {
       color: '#f5b82e',
@@ -452,6 +454,14 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     // Bandera UNLaM y carteles guía en entrada
     H.addProp(map, 21, 106, PROP.FLAG_UNLAM, { solid: true });
     H.addProp(map, 28, 106, PROP.FLAG_UNLAM, { solid: true });
+    H.addProp(map, 27, 104, PROP.NOTICE_BOARD, {
+      solid: true,
+      interact: { action: 'notice_board', title: 'Cartelera UNLaM', text: 'Avisos y novedades del campus.' }
+    });
+    H.addProp(map, 27, 92, PROP.WATER_DISPENSER, {
+      solid: true,
+      interact: { action: 'water_dispenser', title: 'Dispenser de Agua Caliente', text: 'Recargá tu termo para el mate.' }
+    });
     H.addSign(
       map, 23, 104,
       '¡Bienvenido/a a la UNLaM!',
@@ -513,9 +523,10 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     // Grupo de amigos charlando afuera del DIIT / 100s
     H.addNPC(map, {
       x: 41, y: 106,
+      storyId: 'miziano',
       name: 'Miziano Tesiano',
       role: 'student',
-      activity: '💬 Charlando',
+      activity: '💬 Historia',
       chatter: ['PCS es materia filtro', 'Posta te digo...'],
       gender: 'male',
       dir: DIR.RIGHT,
@@ -524,9 +535,10 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     });
     H.addNPC(map, {
       x: 43, y: 106,
+      storyId: 'mica',
       name: 'Mica (DIIT)',
       role: 'student',
-      activity: '💬 Charlando',
+      activity: '💬 Historia',
       chatter: ['¿Estudiaron en biblioteca?', 'Sube re bien la nota'],
       gender: 'female',
       dir: DIR.LEFT,
@@ -535,9 +547,10 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     });
     H.addNPC(map, {
       x: 42, y: 107,
+      storyId: 'nahu',
       name: 'Nahu (DIIT)',
       role: 'student',
-      activity: '💬 Charlando',
+      activity: '💬 Historia',
       chatter: ['¡Arriba están 134 a 140!', 'A estudiar'],
       gender: 'male',
       dir: DIR.UP,
@@ -546,9 +559,10 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     });
     H.addNPC(map, {
       x: 29, y: 89,
+      storyId: 'lucia',
       name: 'Lucía (Comunicación)',
       role: 'student',
-      activity: '📷 Sacando fotos',
+      activity: '📷 Historia',
       gender: 'female',
       dir: DIR.DOWN,
       config: { hairStyle: 'wavy', hairColor: 'red', topStyle: 'tshirt', topColor: 'coral', bottomStyle: 'jeans' },
@@ -739,6 +753,25 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       patrol: [{ x: 41, y: 43 }, { x: 48, y: 43 }, { x: 48, y: 52 }, { x: 41, y: 52 }],
       config: { hairStyle: 'ponytail', hairColor: 'brown', topStyle: 'tshirt', topColor: 'white', bottomStyle: 'skirt', backpack: false },
       dialog: '¡Estamos haciendo ejercicios de conducción con palo y bocha!'
+    });
+
+    // Perrito del campus UNLaM (acariciable)
+    H.addNPC(map, {
+      x: 25, y: 97,
+      name: 'Firulais (Perro UNLaM)',
+      role: 'pet',
+      spriteKind: 'dog',
+      activity: '🐾 Perrito UNLaM',
+      proximityRadius: 3.5,
+      proximityText: '¡Guau! *mueve la cola*',
+      chatter: ['¡Guau!', '*olfatea medialunas*'],
+      interactionKind: 'pet_dog',
+      gender: 'male',
+      dir: DIR.DOWN,
+      speed: 44,
+      pause: 1.4,
+      patrol: [{ x: 25, y: 97 }, { x: 25, y: 102 }],
+      dialog: '¡Guau guau! Firulais mueve la cola feliz.'
     });
 
     return map;

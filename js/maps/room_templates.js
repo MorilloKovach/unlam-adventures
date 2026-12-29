@@ -218,7 +218,10 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       for (let c = 0; c < cols; c++) {
         const px = startX + c * 2;
         if (py < h - 2) {
-          H.addProp(map, px, py, PROP.STUDENT_DESK, { solid: true });
+          H.addProp(map, px, py, PROP.STUDENT_DESK, {
+            solid: true,
+            interact: { action: 'sit_desk', title: 'Pupitre · ' + spec.title, text: 'Sentarse en el pupitre a tomar apuntes de ' + subject + '.' }
+          });
           deskPositions.push({ x: px, y: py });
         }
       }
@@ -571,6 +574,28 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
         dir: DIR.DOWN,
         config: makeProfConfig(f, hash + 4),
         dialog: '¡Hola! Estás en ' + spec.title + '. ¿En qué trámite o consulta te podemos ayudar hoy?'
+      });
+    }
+
+    if (spec.id === 'dir_alumnos' && isSafeNPCSpot(map, 2, h - 3)) {
+      H.addNPC(map, {
+        x: 2, y: h - 3,
+        name: 'Fabri',
+        role: 'student',
+        kovacId: 'fabri',
+        activity: '📱 Injustice 2',
+        proximityRadius: 4.5,
+        proximityText: 'Vine a cargar Wi-Fi para jugar al Injustice 2 en el celu',
+        chatter: [
+          'Vine a cargar Wi-Fi para jugar al Injustice 2 en el celu',
+          '¡Acá en Alumnos vuela el Wi-Fi!',
+          '¡Toma súper movimiento!'
+        ],
+        interactionKind: 'fabri_injustice',
+        gender: 'male',
+        dir: DIR.RIGHT,
+        config: { hairStyle: 'curly', hairColor: 'black', topStyle: 'hoodie', topColor: 'navy', bottomStyle: 'jeans', backpack: true },
+        dialog: 'Che, ¿todo bien? Yo vine acá a Dirección de Alumnos a cargar Wi-Fi para jugar al Injustice 2 en el celu. En Económicas agarra a full la señal.'
       });
     }
     return map;

@@ -652,6 +652,95 @@ window.UNLaM = window.UNLaM || {};
     ctx.drawImage(off, 4, 0, 16, 17, 0, 0, canvas.width, canvas.height);
   }
 
+  function drawDogSprite(ctx, dir, frame, x, y) {
+    const f = frame % 4;
+    const step = (f === 1 || f === 3) ? (f === 1 ? -1 : 1) : 0;
+    const tailBob = (f % 2 === 0) ? -1 : 1;
+    const dx = Math.round(x);
+    const dy = Math.round(y);
+    const fur = '#d49a4a';
+    const furLight = '#ecc078';
+    const furShade = '#a66f2b';
+    const ear = '#85521d';
+    const collar = '#008751';
+    const nose = '#231a14';
+
+    ctx.save();
+    ctx.translate(dx, dy);
+
+    // Sombra suave
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(6, 26, 20, 4);
+
+    if (dir === 1 || dir === 2) {
+      // Perfil (izquierda o derecha)
+      if (dir === 1) {
+        ctx.translate(32, 0);
+        ctx.scale(-1, 1);
+      }
+      // Cola alegre
+      px(ctx, 3, 14 + tailBob, 4, 2, furShade);
+      px(ctx, 2, 12 + tailBob, 2, 3, fur);
+      // Patas traseras y delanteras animadas
+      px(ctx, 8 - step, 22, 3, 5, furShade);
+      px(ctx, 11 + step, 22, 3, 5, fur);
+      px(ctx, 17 - step, 22, 3, 5, furShade);
+      px(ctx, 20 + step, 22, 3, 5, fur);
+      // Cuerpo
+      px(ctx, 7, 15, 16, 8, fur);
+      px(ctx, 8, 15, 14, 3, furLight);
+      px(ctx, 7, 21, 16, 2, furShade);
+      // Collar verde UNLaM
+      px(ctx, 20, 14, 3, 5, collar);
+      px(ctx, 22, 18, 2, 2, '#f5b82e');
+      // Cabeza
+      px(ctx, 19, 8, 10, 9, fur);
+      px(ctx, 20, 8, 8, 3, furLight);
+      // Hocico y nariz
+      px(ctx, 26, 12, 4, 4, furLight);
+      px(ctx, 29, 12, 2, 2, nose);
+      // Oreja caída
+      px(ctx, 19, 9, 4, 6, ear);
+      // Ojo
+      px(ctx, 25, 10, 2, 2, nose);
+    } else if (dir === 3) {
+      // Espalda
+      px(ctx, 10 - step, 22, 3, 5, furShade);
+      px(ctx, 19 + step, 22, 3, 5, furShade);
+      px(ctx, 9, 13, 14, 10, fur);
+      px(ctx, 10, 13, 12, 3, furLight);
+      px(ctx, 15 + tailBob, 16, 3, 6, furShade);
+      px(ctx, 10, 6, 12, 8, fur);
+      px(ctx, 8, 7, 3, 5, ear);
+      px(ctx, 21, 7, 3, 5, ear);
+      px(ctx, 10, 13, 12, 2, collar);
+    } else {
+      // Frente
+      px(ctx, 10 - step, 22, 3, 5, furShade);
+      px(ctx, 19 + step, 22, 3, 5, furShade);
+      px(ctx, 9, 15, 14, 8, fur);
+      px(ctx, 11, 16, 10, 5, furLight);
+      // Collar verde UNLaM + chapita
+      px(ctx, 10, 14, 12, 2, collar);
+      px(ctx, 15, 16, 2, 2, '#f5b82e');
+      // Cola asomando atrás
+      px(ctx, 22, 16 + tailBob, 3, 2, furShade);
+      // Cabeza y orejas
+      px(ctx, 9, 6, 14, 9, fur);
+      px(ctx, 10, 6, 12, 3, furLight);
+      px(ctx, 7, 7, 3, 6, ear);
+      px(ctx, 22, 7, 3, 6, ear);
+      // Ojos, hocico y nariz
+      px(ctx, 12, 9, 2, 2, nose);
+      px(ctx, 18, 9, 2, 2, nose);
+      px(ctx, 13, 11, 6, 3, furLight);
+      px(ctx, 15, 11, 2, 2, nose);
+      px(ctx, 15, 13, 2, 1, '#e86f7c');
+    }
+
+    ctx.restore();
+  }
+
   ns.Character = {
     PALETTES,
     defaultCharacter,
@@ -660,6 +749,7 @@ window.UNLaM = window.UNLaM || {};
     saveCharacter,
     buildCharacterSheet,
     drawCharacterFrame,
-    drawCharacterPortrait
+    drawCharacterPortrait,
+    drawDogSprite
   };
 })(window.UNLaM);

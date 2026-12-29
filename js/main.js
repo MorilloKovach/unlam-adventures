@@ -14,6 +14,18 @@
       onInteract: function (speaker, text, onClose) {
         if (ui) ui.onInteract(speaker, text, onClose);
       },
+      onChoiceDialogue: function (interaction, onPick) {
+        if (ui) ui.onChoiceDialogue(interaction, onPick);
+      },
+      onStoryUpdate: function (state) {
+        if (ui) ui.onStoryUpdate(state);
+      },
+      onKovacUpdate: function (state) {
+        if (ui) ui.onKovacUpdate(state);
+      },
+      onStartClass: function (session) {
+        if (ui) ui.onStartClass(session);
+      },
       onBanner: function (title, sub) {
         if (ui) ui.onBanner(title, sub);
       },

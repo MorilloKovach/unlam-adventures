@@ -188,6 +188,15 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       returnX: 10, returnY: 19, returnDir: DIR.DOWN
     });
 
+    H.addProp(map, 3, 20, PROP.WATER_DISPENSER, {
+      solid: true,
+      interact: { action: 'water_dispenser', title: 'Dispenser de Agua Caliente', text: 'Recargá tu termo para el mate.' }
+    });
+    H.addProp(map, 7, 18, PROP.NOTICE_BOARD, {
+      solid: true,
+      interact: { action: 'notice_board', title: 'Cartelera Económicas', text: 'Avisos de Económicas y rumores del Wi-Fi en Alumnos.' }
+    });
+
     H.addExitDoor(map, 11, h - 1, 'campus_exterior', 20, 67, DIR.DOWN, 'SALIR CAMPUS');
     H.addNPC(map, {
       x: 5, y: 12, name: 'Daniela (Económicas)', role: 'student', activity: '🚶 Yendo a cursar',

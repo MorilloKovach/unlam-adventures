@@ -84,6 +84,21 @@ window.UNLaM = window.UNLaM || {};
       } else {
         tone(120 + Math.random() * 25, 0.04, 'sine', 0.02, 75);
       }
+    },
+    playAchievement: function () {
+      tone(523, 0.09, 'triangle', 0.06, 554);
+      setTimeout(function () {
+        tone(659, 0.09, 'triangle', 0.06, 698);
+      }, 90);
+      setTimeout(function () {
+        tone(784, 0.16, 'triangle', 0.065, 880);
+      }, 180);
+    },
+    playDogBark: function () {
+      tone(340, 0.06, 'square', 0.035, 520);
+      setTimeout(function () {
+        tone(380, 0.07, 'triangle', 0.04, 240);
+      }, 85);
     }
   };
 })(window.UNLaM);

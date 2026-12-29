@@ -222,7 +222,9 @@ window.UNLaM = window.UNLaM || {};
     STOVE: 'stove',
     TV_STAND: 'tv_stand',
     WARDROBE: 'wardrobe',
-    RUG_HOME: 'rug_home'
+    RUG_HOME: 'rug_home',
+    WATER_DISPENSER: 'water_dispenser',
+    NOTICE_BOARD: 'notice_board'
   };
 
   ns.PASSABLE_PROPS = new Set([

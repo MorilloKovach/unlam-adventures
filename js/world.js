@@ -35,7 +35,8 @@ window.UNLaM = window.UNLaM || {};
       M.buildPoloTecnologico(),
       M.buildRadio(),
       M.buildSectorAdmin(),
-      M.buildDepartamento()
+      M.buildDepartamento(),
+      M.buildPlazaSanJusto()
     ];
 
     list.forEach(function (map) {
@@ -57,6 +58,15 @@ window.UNLaM = window.UNLaM || {};
       sceneId: 'departamento',
       x: 7, y: 8, dir: ns.DIR.UP,
       campusZone: { x: 24, y: 109 }
+    });
+    directory.push({
+      id: 'dir_plaza_san_justo',
+      title: '🌳 Plaza de San Justo',
+      subtitle: 'Plaza San Martín · Peatonal Arieta · KovacApp',
+      category: 'building',
+      sceneId: 'plaza_san_justo',
+      x: 29, y: 14, dir: ns.DIR.LEFT,
+      campusZone: { x: 22, y: 110 }
     });
     directory.push({
       id: 'dir_entrada',

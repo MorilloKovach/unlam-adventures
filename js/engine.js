@@ -15,6 +15,10 @@ window.UNLaM = window.UNLaM || {};
     const clock = ns.Time ? ns.Time.createClock() : null;
     const needs = ns.Needs ? ns.Needs.createNeeds() : null;
     const academics = ns.Academics ? ns.Academics.createAcademics() : null;
+    const story = ns.Story ? ns.Story.createStory() : null;
+    const kovac = ns.KovacApp ? ns.KovacApp.createKovacApp() : null;
+    let currentRoomSpec = null;
+    let dailyEventTimer = null;
     let warnedCurfewDay = -1;
     let warnedLow = { hunger: false, energy: false, bladder: false };
     let guardSeq = null;   // { npc, phase: 'approach'|'dialogue' }
@@ -23,6 +27,17 @@ window.UNLaM = window.UNLaM || {};
     let rushNPCs = [];     // Alumnos llenando la entrada entre 07:00 y 08:00
     let rushSpawnTimer = 0;
     let clockEmitTimer = 0;
+    let lastPetDogDay = -1;
+    let noticeIdx = 0;
+    const raindrops = [];
+    for (let r = 0; r < 72; r++) {
+      raindrops.push({
+        x: Math.random() * 1400,
+        y: Math.random() * 900,
+        len: 10 + Math.random() * 10,
+        speed: 360 + Math.random() * 180
+      });
+    }
     let player = {
       x: currentScene.defaultSpawn.x * TILE,
       y: currentScene.defaultSpawn.y * TILE,
@@ -95,6 +110,7 @@ window.UNLaM = window.UNLaM || {};
       if (!next) return;
       ensureNPCSheets(next);
       currentScene = next;
+      currentRoomSpec = (sceneId === 'dynamic_room' && o.roomSpec) ? Object.assign({}, o.roomSpec) : null;
 
       let sx = o.x !== undefined ? o.x : next.defaultSpawn.x;
       let sy = o.y !== undefined ? o.y : next.defaultSpawn.y;
@@ -122,6 +138,26 @@ window.UNLaM = window.UNLaM || {};
       }
       if (academics && cb.onAcademicsUpdate) {
         cb.onAcademicsUpdate(academics.getState());
+      }
+      if (story && cb.onStoryUpdate) {
+        cb.onStoryUpdate(getStorySnapshot());
+      }
+      if (kovac && cb.onKovacUpdate) {
+        cb.onKovacUpdate(getKovacSnapshot());
+      }
+      if (next.id === 'plaza_san_justo' && story) {
+        story.recordAction('visited_plaza', 1);
+        grantAchievement('plaza_visit');
+        syncQuestsAndNotify();
+      }
+      if ((next.id === 'campus_exterior' || next.id === 'plaza_san_justo') && clock && story && !story.isDailyEventDone(clock.getDay())) {
+        if (dailyEventTimer) clearTimeout(dailyEventTimer);
+        dailyEventTimer = setTimeout(function () {
+          dailyEventTimer = null;
+          if (!inputLocked && !transition && !commuteSeq && !passOutSeq && !guardSeq) {
+            triggerDailyEvent();
+          }
+        }, 650);
       }
     }
 
@@ -235,6 +271,11 @@ window.UNLaM = window.UNLaM || {};
       const portal = H.getPortalAt(currentScene, tp.tx, tp.ty);
       if (!portal) return;
 
+      if (portal.useBusTo) {
+        startBusCommute(portal.useBusTo);
+        return;
+      }
+
       if (portal.useBus) {
         startBusCommute('to_home');
         return;
@@ -331,6 +372,12 @@ window.UNLaM = window.UNLaM || {};
           speaker: bestNpc.name,
           text: bestNpc.dialog,
           hint: isProfHere ? assignedHint :
+                bestNpc.interactionKind === 'fabri_injustice' ? 'Charlar con Fabri (Injustice 2)' :
+                bestNpc.interactionKind === 'pet_dog' ? 'Acariciar a Firulais' :
+                bestNpc.interactionKind === 'tutor_gabo' ? 'Repasar ejercicios · Gabo' :
+                bestNpc.interactionKind === 'santi_music' ? 'Escuchar guitarra · Santi' :
+                bestNpc.interactionKind === 'rolo_chess' ? 'Ajedrez · Rolo' :
+                bestNpc.storyId ? 'Historia · ' + bestNpc.name :
                 bestNpc.action === 'shop' ? 'Comprar · ' + bestNpc.name :
                 bestNpc.action === 'study' ? 'Estudiar en Biblioteca' :
                 'Hablar con ' + bestNpc.name,
@@ -357,16 +404,20 @@ window.UNLaM = window.UNLaM || {};
             const isClassBoard = inAssignedRoom && (
               prop.kind === ns.PROP.CHALKBOARD_L ||
               prop.kind === ns.PROP.CHALKBOARD_R ||
-              prop.kind === ns.PROP.TEACHER_DESK
+              prop.kind === ns.PROP.TEACHER_DESK ||
+              prop.kind === ns.PROP.STUDENT_DESK
             );
             return {
               speaker: prop.interact.title,
               text: prop.interact.text,
-              hint: isClassBoard ? assignedHint :
+              hint: isClassBoard ? (prop.kind === ns.PROP.STUDENT_DESK ? '🪑 Sentarse · ' + assignedHint : assignedHint) :
                     prop.interact.action === 'study' ? 'Estudiar en Biblioteca' :
                     prop.interact.action === 'shop' ? 'Comprar · ' + prop.interact.title :
                     prop.interact.action === 'toilet' ? 'Usar baño' :
                     prop.interact.action === 'eat_home' ? 'Comer en casa' :
+                    prop.interact.action === 'water_dispenser' ? 'Recargar termo' :
+                    prop.interact.action === 'notice_board' ? 'Leer cartelera' :
+                    prop.interact.action === 'sit_desk' ? 'Sentarse a tomar apuntes' :
                     'Ver ' + prop.interact.title,
               action: isClassBoard ? 'attend_class' : (prop.interact.action || null),
               shop: prop.interact.shop || null
@@ -391,6 +442,219 @@ window.UNLaM = window.UNLaM || {};
           cb.onBanner('⚠ Falta registrada · ' + last.subject.name, 'Faltas: ' + last.absences + '/' + last.maxAbsences + ' · Próxima clase: Día ' + academics.getState().nextClassDay + ' (08:00–12:00)');
         }
       }
+    }
+
+    function getStoryContext() {
+      return {
+        academics: academics ? academics.getState() : null,
+        needs: needs ? needs.getState() : null
+      };
+    }
+
+    function getStorySnapshot() {
+      return story ? story.getState(getStoryContext()) : null;
+    }
+
+    function getKovacSnapshot() {
+      return kovac ? kovac.getState(clock ? clock.getDay() : 1) : null;
+    }
+
+    function unlockKovacContact(contactId) {
+      if (!kovac || !contactId) return;
+      const added = kovac.unlockContact(contactId, clock ? clock.getDay() : 1);
+      if (added) {
+        const kSt = getKovacSnapshot();
+        if (story && kSt) {
+          story.recordAction('kovac_contacts', kSt.unlockedCount);
+          if (kSt.unlockedCount >= 5) grantAchievement('kovacapp_5');
+          syncQuestsAndNotify();
+        }
+        if (cb.onBanner) {
+          cb.onBanner('📱 Nuevo contacto en KovacApp', added.icon + ' ' + added.name + ' (' + added.handle + ') · Abrí [P]');
+        }
+        if (cb.onKovacUpdate) cb.onKovacUpdate(kSt);
+      }
+    }
+
+    function applyEffectBundle(eff) {
+      if (!eff) return;
+      if (needs && (eff.money || eff.hunger || eff.energy || eff.bladder)) {
+        needs.adjustStats(eff);
+        warnedLow.hunger = needs.getState().lowHunger;
+        warnedLow.energy = needs.getState().lowEnergy;
+        warnedLow.bladder = needs.getState().lowBladder;
+        if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+      }
+      if (clock && eff.minutes) {
+        clock.addMinutes(eff.minutes);
+        syncAcademicsAndNotify();
+        if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+      }
+      if (academics && eff.libraryBoostSubject && eff.libraryBoostHours) {
+        academics.studyInLibrary(eff.libraryBoostSubject, false, eff.libraryBoostHours);
+        if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+      }
+      if (academics && eff.tutorPts) {
+        const cs = academics.getCurrentSubject();
+        if (cs) {
+          academics.addTutorBoost(cs.id, eff.tutorPts);
+          if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+        }
+      }
+    }
+
+    function triggerDailyEvent() {
+      if (!story || !clock || !cb.onChoiceDialogue) return false;
+      const d = clock.getDay();
+      const info = story.getDailyEvent(d);
+      if (!info || info.done) return false;
+      const ev = info.event;
+      ns.Audio.playInteract();
+      cb.onChoiceDialogue({
+        speaker: ev.icon + ' Evento del Día ' + d + ' · ' + ev.title,
+        text: ev.text,
+        choices: ev.choices.map(function (ch, idx) {
+          return { idx, label: ch.label, locked: false };
+        })
+      }, function (choiceIdx) {
+        const res = story.resolveDailyEvent(d, choiceIdx);
+        if (!res) return;
+        applyEffectBundle(res.effects);
+        if (res.dailyEventsCount >= 3) grantAchievement('daily_survivor');
+        syncQuestsAndNotify();
+        saveGame(true);
+        if (cb.onInteract) {
+          cb.onInteract(res.title, res.reply);
+        }
+      });
+      return true;
+    }
+
+    function grantAchievement(id) {
+      if (!story || !story.unlockAchievement) return;
+      const ach = story.unlockAchievement(id);
+      if (!ach) return;
+      if (ns.Audio && ns.Audio.playAchievement) ns.Audio.playAchievement();
+      if (cb.onBanner) {
+        cb.onBanner('🏆 ¡Logro: ' + ach.icon + ' ' + ach.title + '!', ach.desc);
+      }
+      if (cb.onStoryUpdate) cb.onStoryUpdate(getStorySnapshot());
+      saveGame(true);
+    }
+
+    function syncQuestsAndNotify() {
+      if (!story) return;
+      const res = story.evaluateQuests(getStoryContext());
+      if (res && res.newlyCompleted && res.newlyCompleted.length > 0) {
+        if (needs && res.totalReward > 0) {
+          needs.addMoney(res.totalReward);
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        }
+        const first = res.newlyCompleted[0];
+        if (cb.onBanner) {
+          cb.onBanner('✅ Misión cumplida: ' + first.title, 'Recompensa: +$' + first.reward + (res.newlyCompleted.length > 1 ? ' (+' + (res.newlyCompleted.length - 1) + ' más)' : ''));
+        }
+        saveGame(true);
+      }
+      if (cb.onStoryUpdate) cb.onStoryUpdate(getStorySnapshot());
+    }
+
+    function exportSaveData() {
+      const tp = getCurrentTilePos();
+      return {
+        version: 1,
+        savedAt: Date.now(),
+        character: Object.assign({}, playerConfig),
+        scene: {
+          sceneId: currentRoomSpec ? 'dynamic_room' : currentScene.id,
+          sceneName: currentScene.name,
+          roomSpec: currentRoomSpec ? Object.assign({}, currentRoomSpec) : null,
+          x: tp.tx,
+          y: tp.ty,
+          dir: player.dir,
+          returnStack: returnStack.slice()
+        },
+        clock: clock ? clock.serialize() : null,
+        needs: needs ? needs.serialize() : null,
+        academics: academics ? academics.serialize() : null,
+        story: story ? story.serialize() : null,
+        kovac: kovac ? kovac.serialize() : null
+      };
+    }
+
+    function saveGame(silent) {
+      if (!ns.Save) return false;
+      const ok = ns.Save.save(exportSaveData());
+      if (ok && !silent && cb.onBanner) {
+        cb.onBanner('💾 Partida guardada', 'Día ' + (clock ? clock.getDay() : 1) + ' · ' + (clock ? clock.getState().formatted : ''));
+      }
+      return ok;
+    }
+
+    function importSaveData(data) {
+      if (!data || typeof data !== 'object') return false;
+      if (data.character) {
+        setPlayerConfig(data.character);
+      }
+      if (clock && data.clock) clock.restore(data.clock);
+      if (needs && data.needs) needs.restore(data.needs);
+      if (academics && data.academics) academics.restore(data.academics);
+      if (story && data.story) story.restore(data.story);
+      if (kovac && data.kovac) kovac.restore(data.kovac);
+      warnedCurfewDay = -1;
+      warnedLow = { hunger: false, energy: false, bladder: false };
+      guardSeq = null;
+      passOutSeq = null;
+      commuteSeq = null;
+      returnStack.length = 0;
+      if (data.scene && Array.isArray(data.scene.returnStack)) {
+        data.scene.returnStack.forEach(function (r) { returnStack.push(r); });
+      }
+      const sc = data.scene || {};
+      loadScene(sc.sceneId || 'departamento', {
+        roomSpec: sc.roomSpec || null,
+        x: sc.x,
+        y: sc.y,
+        dir: sc.dir
+      });
+      if (cb.onStoryUpdate) cb.onStoryUpdate(getStorySnapshot());
+      return true;
+    }
+
+    function resetNewGame(cfg) {
+      if (ns.Save) ns.Save.clear();
+      if (cfg) setPlayerConfig(cfg);
+      if (clock) clock.restore({ day: 1, minutes: ns.Time.WAKE_MINUTES, speedMult: 1 });
+      if (needs) needs.restore({ hunger: 100, energy: 100, bladder: 100, money: 12000, inventory: [] });
+      if (academics) {
+        academics.restore({
+          subjectIdx: 0,
+          classesAttended: 0,
+          stage: 'classes',
+          nextClassDay: 1,
+          lastAttendedDay: null,
+          absences: 0,
+          examDay: null,
+          librarySessions: { matematica: 0, geometria: 0, seminario: 0 },
+          grades: {}
+        });
+      }
+      if (story) {
+        const fresh = ns.Story.createStory().serialize();
+        story.restore(fresh);
+      }
+      if (kovac) {
+        const freshK = ns.KovacApp.createKovacApp().serialize();
+        kovac.restore(freshK);
+      }
+      warnedCurfewDay = -1;
+      warnedLow = { hunger: false, energy: false, bladder: false };
+      guardSeq = null;
+      passOutSeq = null;
+      commuteSeq = null;
+      returnStack.length = 0;
+      loadScene('departamento', { x: 7, y: 8, dir: DIR.UP });
+      if (cb.onStoryUpdate) cb.onStoryUpdate(getStorySnapshot());
     }
 
     function handleAttendOrExam() {
@@ -436,42 +700,21 @@ window.UNLaM = window.UNLaM || {};
           }
           return;
         }
-        const res = academics.attendClass(day, min);
-        if (!res.ok) return;
-        // La clase es de 08:00 a 12:00: avanza el reloj hasta las 12:00
-        const durationMin = Math.max(30, ns.Academics.CLASS_END_MIN - Math.max(min, ns.Academics.CLASS_START_MIN));
-        clock.setMinutes(ns.Academics.CLASS_END_MIN);
-        if (needs) {
-          needs.advance(durationMin, { isRunning: false, isNight: false });
-          warnedLow.hunger = needs.getState().lowHunger;
-          warnedLow.energy = needs.getState().lowEnergy;
-          warnedLow.bladder = needs.getState().lowBladder;
-          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
-        }
-        if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
-        if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
-        ns.Audio.playInteract();
-
-        if (res.examJustScheduled) {
-          if (cb.onInteract) {
-            cb.onInteract(
-              '📝 ¡Cursada completa! (16/16)',
-              'Completaste las 16 clases de ' + res.subject.name + '. Tu examen es el Día ' + res.examDay + ' a las 08:00 en ' + res.subject.roomLabel + '. ¡Pasá por la Biblioteca para subir tu nota y no llegues tarde!'
-            );
-          }
-        } else {
-          if (cb.onBanner) {
-            cb.onBanner(
-              res.subject.icon + ' Clase ' + res.classesAttended + '/' + res.required + ' · ' + res.subject.name,
-              'Cursaste hasta las 12:00 · Próxima: Día ' + res.nextClassDay + ' (08:00–12:00)'
-            );
+        if (cb.onStartClass) {
+          const session = academics.getClassSessionData();
+          if (session) {
+            ns.Audio.playInteract();
+            cb.onStartClass(session);
+            return;
           }
         }
+        completeInteractiveClass(null);
         return;
       }
 
       if (acState.stage === 'exam_scheduled') {
-        const access = academics.getExamAccess(day, min);
+        const forceHints = !!(story && story.hasPerk('exam_hints'));
+        const access = academics.getExamAccess(day, min, forceHints);
         if (access.canTake) {
           // Si llegó un poquito antes (07:45–07:59), esperar a las 08:00 en punto
           if (min < ns.Academics.EXAM_START_MIN) {
@@ -504,6 +747,53 @@ window.UNLaM = window.UNLaM || {};
       }
     }
 
+    function completeInteractiveClass(performance) {
+      if (!academics || !clock) return null;
+      const day = clock.getDay();
+      const min = clock.getMinutes();
+      const res = academics.attendClass(day, min, performance || undefined);
+      if (!res || !res.ok) return null;
+      const durationMin = Math.max(30, ns.Academics.CLASS_END_MIN - Math.max(min, ns.Academics.CLASS_START_MIN));
+      clock.setMinutes(ns.Academics.CLASS_END_MIN);
+      if (needs) {
+        needs.advance(durationMin, { isRunning: false, isNight: false });
+        warnedLow.hunger = needs.getState().lowHunger;
+        warnedLow.energy = needs.getState().lowEnergy;
+        warnedLow.bladder = needs.getState().lowBladder;
+        if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+      }
+      if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+      if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+      grantAchievement('first_class');
+      if (performance && performance.comprehensionPct >= 75) {
+        if (story) story.recordAction('class_ace', 1);
+        grantAchievement('class_ace');
+        if (kovac) kovac.addSystemPost('miziano', '¡Tremendos apuntes metiste hoy en ' + res.subject.name + '! 💪', day);
+      }
+      if (res.examJustScheduled && kovac) {
+        kovac.addSystemPost('mica', '¡Completaste las 16 clases de ' + res.subject.name + '! Nos vemos en el examen del Día ' + res.examDay + ' 📝', day);
+      }
+      if (kovac && cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+      syncQuestsAndNotify();
+      saveGame(true);
+      ns.Audio.playInteract();
+
+      if (!performance) {
+        if (res.examJustScheduled && cb.onInteract) {
+          cb.onInteract(
+            '📝 ¡Cursada completa! (16/16)',
+            'Completaste las 16 clases de ' + res.subject.name + '. Tu examen es el Día ' + res.examDay + ' a las 08:00 en ' + res.subject.roomLabel + '.'
+          );
+        } else if (cb.onBanner) {
+          cb.onBanner(
+            res.subject.icon + ' Clase ' + res.classesAttended + '/' + res.required + ' · ' + res.subject.name,
+            'Cursaste hasta las 12:00 · Próxima: Día ' + res.nextClassDay + ' (08:00–12:00)'
+          );
+        }
+      }
+      return res;
+    }
+
     function triggerInteract() {
       const target = findInteractable();
       if (!target) return false;
@@ -530,11 +820,46 @@ window.UNLaM = window.UNLaM || {};
         return true;
       }
       if (target.action === 'eat_home' && needs) {
+        const hadMateBefore = needs.getState().hasMate;
+        const prevCharges = needs.getState().mateCharges;
         needs.eatHome();
+        let refilledMsg = '';
+        if (hadMateBefore && prevCharges < 3) {
+          needs.refillMate();
+          refilledMsg = ' · Termo recargado (3/3)';
+        }
         warnedLow.hunger = false;
         ns.Audio.playInteract();
         if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
-        if (cb.onBanner) cb.onBanner('🍳 Comiste en casa', 'Hambre recuperada (+45%)');
+        if (cb.onBanner) cb.onBanner('🍳 Comiste en casa', 'Hambre recuperada (+45%)' + refilledMsg);
+        return true;
+      }
+      if (target.action === 'water_dispenser' && needs) {
+        const res = needs.refillMate();
+        if (res.ok) {
+          ns.Audio.playInteract();
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+          if (cb.onBanner) cb.onBanner('🧉 ¡Termo recargado!', '3/3 cebadas de agua caliente listas. Abrí Mochila [I] para tomar.');
+        } else if (cb.onInteract) {
+          ns.Audio.playClick();
+          cb.onInteract('Dispenser de Agua Caliente', res.reason);
+        }
+        return true;
+      }
+      if (target.action === 'notice_board' && cb.onInteract) {
+        const w = clock ? clock.getState().weather : { icon: '☀️', label: 'Soleado' };
+        const notices = [
+          '📌 Recordatorio DIIT: Las clases del Ingreso (Matemática, Geometría y Seminario) son de 08:00 a 12:00 cada 3 días. Máximo 4 faltas.',
+          '📶 Chisme en Económicas: Dicen que un chico llamado Fabri descubrió que el Wi-Fi de Dirección de Alumnos es ideal para jugar al Injustice 2.',
+          '🧉 Nuevo en el Buffet: ¡Llegó el Termo y Mate UNLaM! Se recarga gratis en los dispensers de agua caliente del campus.',
+          '🐶 Se busca dueño o galletitas: Firulais anda paseando por la explanada sur. Si lo acariciás una vez al día te levanta el ánimo (+10% energía).',
+          w.icon + ' Pronóstico para hoy en San Justo: ' + w.label + '. ¡La UNLaM cierra a las 23:00!',
+          '⚠️ Aviso: PCS sigue siendo materia filtro (firmado: Miziano Tesiano).'
+        ];
+        const msg = notices[noticeIdx % notices.length];
+        noticeIdx += 1;
+        ns.Audio.playInteract();
+        cb.onInteract(target.speaker || 'Cartelera UNLaM', msg);
         return true;
       }
       if (target.action === 'bed' && cb.onBedInteract && clock) {
@@ -547,6 +872,11 @@ window.UNLaM = window.UNLaM || {};
         cb.onWardrobeInteract();
         return true;
       }
+      if (target.action === 'sit_desk' && cb.onInteract) {
+        ns.Audio.playClick();
+        cb.onInteract(target.speaker || 'Pupitre', target.text || 'Te sentaste un rato a repasar tus apuntes.');
+        return true;
+      }
       if (cb.onInteract) {
         if (target.npc) {
           const opp = {
@@ -557,6 +887,196 @@ window.UNLaM = window.UNLaM || {};
           };
           target.npc.dir = opp[player.dir] !== undefined ? opp[player.dir] : DIR.DOWN;
           target.npc.frame = 0;
+          if (target.npc.kovacId) {
+            unlockKovacContact(target.npc.kovacId);
+          }
+        }
+        // Gabo (Tutor de ejercicios en Plaza de San Justo)
+        if (target.npc && target.npc.interactionKind === 'tutor_gabo' && cb.onChoiceDialogue) {
+          const isFree = !!(story && story.hasPerk('free_tutor'));
+          const cost = isFree ? 0 : 1200;
+          const canPay = !needs || needs.getState().money >= cost;
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: 'Gabo · Tutor en Plaza de San Justo',
+            text: target.npc.dialog + ' ¿Qué querés hacer hoy?',
+            choices: [
+              { idx: 0, label: isFree ? '📐 Repasar ejercicios GRATIS (+6 pts comprensión, 45 min)' : '📐 Repasar ejercicios (-$1.200, +6 pts comprensión, 45 min)', locked: !canPay },
+              { idx: 1, label: '💬 Charlar con Gabo (Historia y vínculos)', locked: false }
+            ]
+          }, function (cIdx) {
+            if (cIdx === 0) {
+              const cs = academics ? academics.getCurrentSubject() : null;
+              if (!cs) {
+                cb.onInteract('Gabo', '¡Ya aprobaste todo el Ingreso! Sos crack.');
+                return;
+              }
+              applyEffectBundle({ money: -cost, energy: -8, minutes: 45, tutorPts: 6 });
+              const b = academics.getClassBonus(cs.id);
+              cb.onInteract('Gabo', '¡Buenísima práctica de ' + cs.name + '! Sumaste +6 pts de comprensión (Bonus actual de cursada/ejercicios: +' + b + ' pts en el examen).');
+            } else if (story) {
+              const nSt = needs ? needs.getState() : { money: 0 };
+              const inter = story.getInteraction('gabo', { day: clock ? clock.getDay() : 1, money: nSt.money });
+              if (inter && inter.choices) {
+                cb.onChoiceDialogue(inter, function (chIdx) {
+                  const res = story.applyChoice('gabo', chIdx, inter.eventKey, clock ? clock.getDay() : 1);
+                  if (!res) return;
+                  applyEffectBundle(res.effects);
+                  syncQuestsAndNotify();
+                  saveGame(true);
+                  cb.onInteract(res.speaker, res.reply + ' (+' + res.affinityGain + ' afinidad)' + (res.rankUp ? ' · 🎉 ¡Rango ' + res.newRank + '!' : '') + (res.perkUnlocked ? ' · ⭐ ' + res.perkUnlocked : ''));
+                });
+              } else if (inter) {
+                cb.onInteract(inter.speaker, inter.text);
+              }
+            }
+          });
+          return true;
+        }
+        // Santi (Músico en Plaza de San Justo)
+        if (target.npc && target.npc.interactionKind === 'santi_music' && cb.onChoiceDialogue) {
+          const canTip = !needs || needs.getState().money >= 500;
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: 'Santi · Plaza de San Justo',
+            text: target.npc.dialog,
+            choices: [
+              { idx: 0, label: '🎶 Escuchar un tema acústico (+15% energía, 20 min)', locked: false },
+              { idx: 1, label: '💸 Dejar propina y pedir tema (-$500, +25% energía)', locked: !canTip }
+            ]
+          }, function (cIdx) {
+            if (cIdx === 0) {
+              applyEffectBundle({ energy: 15, minutes: 20 });
+              cb.onInteract('Santi', '♪ Qué lindo tocar con gente buena onda. ¡Te recargaste de energía!');
+            } else {
+              applyEffectBundle({ money: -500, energy: 25, minutes: 25 });
+              if (kovac) kovac.addSystemPost('santi', '¡Gracias por bancar la música en Plaza de San Justo! 🎸✨', clock ? clock.getDay() : 1);
+              if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+              cb.onInteract('Santi', '¡Mil gracias! Me alegraste la tarde, ahí te dediqué un post en KovacApp 🎸');
+            }
+          });
+          return true;
+        }
+        // Rolo (Ajedrecista en Plaza de San Justo)
+        if (target.npc && target.npc.interactionKind === 'rolo_chess' && cb.onChoiceDialogue) {
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: 'Rolo · Ajedrez en la Plaza',
+            text: target.npc.dialog,
+            choices: [
+              { idx: 0, label: '♟️ Jugar partida rápida (+3 pts comprensión, 25 min)', locked: false },
+              { idx: 1, label: '💬 Charlar sobre San Justo', locked: false }
+            ]
+          }, function (cIdx) {
+            if (cIdx === 0) {
+              applyEffectBundle({ tutorPts: 3, energy: -6, minutes: 25 });
+              cb.onInteract('Rolo', '¡Gran partida! Pensar dos jugadas adelante te sirve igual para los exámenes (+3 pts comprensión).');
+            } else {
+              cb.onInteract('Rolo', 'Hace décadas que vengo a esta plaza. Desde acá a la UNLaM estás en 15 minutos en bondi.');
+            }
+          });
+          return true;
+        }
+        // Perrito Firulais
+        if (target.npc && target.npc.interactionKind === 'pet_dog') {
+          if (ns.Audio && ns.Audio.playDogBark) ns.Audio.playDogBark();
+          grantAchievement('pet_dog');
+          const curDay = clock ? clock.getDay() : 1;
+          if (lastPetDogDay !== curDay) {
+            lastPetDogDay = curDay;
+            if (needs) {
+              needs.adjustStats({ energy: 10 });
+              warnedLow.energy = needs.getState().lowEnergy;
+              if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+            }
+            if (cb.onBanner) cb.onBanner('🐶 ¡Acariciaste a Firulais!', 'Te levantó el ánimo (+10% energía).');
+          } else if (cb.onBanner) {
+            cb.onBanner('🐶 Firulais mueve la cola feliz', '¡Qué buen perrito del campus!');
+          }
+          return true;
+        }
+        // Fabri en Dirección de Alumnos (Wi-Fi + Injustice 2)
+        if (target.npc && target.npc.interactionKind === 'fabri_injustice') {
+          if (story) story.recordAction('met_fabri', 1);
+          syncQuestsAndNotify();
+          grantAchievement('fabri_wifi');
+          if (cb.onChoiceDialogue) {
+            ns.Audio.playInteract();
+            cb.onChoiceDialogue({
+              speaker: 'Fabri · Dirección de Alumnos',
+              text: target.npc.dialog + ' ¿Te prendés a una pelea rápida? Elegí personaje:',
+              choices: [
+                { idx: 0, label: '🦇 Batman (táctico y con gadgets)', locked: false },
+                { idx: 1, label: '🦸 Superman (full poder)', locked: false },
+                { idx: 2, label: '⚡ Flash (velocidad infinita)', locked: false }
+              ]
+            }, function (choiceIdx) {
+              const replies = [
+                '¡UF, tremendo combo con Batman! Me ganaste en el último segundo… ¡pero el Wi-Fi de Alumnos no falla nunca!',
+                '¡JAJA, terrible láser con Superman! Casi se me reinicia el celu con ese súper movimiento. ¡Alta partida!',
+                '¡No lo podía ni tocar a Flash! ¡Revancha cuando vengas a hacer trámites!'
+              ];
+              if (needs) {
+                needs.adjustStats({ energy: 8 });
+                warnedLow.energy = needs.getState().lowEnergy;
+                if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+              }
+              if (clock) {
+                clock.addMinutes(10);
+                syncAcademicsAndNotify();
+                if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+              }
+              cb.onInteract('Fabri', (replies[choiceIdx] || replies[0]) + ' (+8% energía)');
+            });
+            return true;
+          }
+          ns.Audio.playInteract();
+          cb.onInteract('Fabri', target.npc.dialog);
+          return true;
+        }
+        // Compañeros del Grupo de Estudio (Modo Historia con decisiones)
+        if (target.npc && target.npc.storyId && story) {
+          const nSt = needs ? needs.getState() : { money: 0, inventory: [] };
+          const interaction = story.getInteraction(target.npc.storyId, {
+            day: clock ? clock.getDay() : 1,
+            money: nSt.money
+          });
+          if (interaction && interaction.choices && cb.onChoiceDialogue) {
+            ns.Audio.playInteract();
+            cb.onChoiceDialogue(interaction, function (choiceIdx) {
+              const res = story.applyChoice(interaction.storyId, choiceIdx, interaction.eventKey, clock ? clock.getDay() : 1);
+              if (!res) return;
+              const eff = res.effects || {};
+              if (needs && (eff.money || eff.hunger || eff.energy || eff.bladder)) {
+                needs.adjustStats(eff);
+                warnedLow.hunger = needs.getState().lowHunger;
+                warnedLow.energy = needs.getState().lowEnergy;
+                warnedLow.bladder = needs.getState().lowBladder;
+                if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+              }
+              if (clock && eff.minutes) {
+                clock.addMinutes(eff.minutes);
+                syncAcademicsAndNotify();
+                if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+              }
+              if (academics && eff.libraryBoostSubject && eff.libraryBoostHours) {
+                academics.studyInLibrary(eff.libraryBoostSubject, false, eff.libraryBoostHours);
+                if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+              }
+              syncQuestsAndNotify();
+              saveGame(true);
+              let extra = ' (+' + res.affinityGain + ' afinidad)';
+              if (res.rankUp) extra += ' · 🎉 ¡Rango ' + res.newRank + '!';
+              if (res.perkUnlocked) extra += ' · ⭐ Ventaja desbloqueada: ' + res.perkUnlocked;
+              cb.onInteract(res.speaker, res.reply + extra);
+            });
+            return true;
+          }
+          if (interaction) {
+            ns.Audio.playInteract();
+            cb.onInteract(interaction.speaker, interaction.text);
+            return true;
+          }
         }
         ns.Audio.playInteract();
         cb.onInteract(target.speaker, target.text);
@@ -753,21 +1273,40 @@ window.UNLaM = window.UNLaM || {};
 
     function startBusCommute(direction, afterOpts) {
       if (commuteSeq || transition) return;
-      const toUnlam = direction === 'to_unlam';
       const opts = afterOpts || {};
+      let targetScene = 'departamento';
+      let targetX = 7, targetY = 8, targetDir = DIR.UP;
+      let totalMin = 40;
+      let bannerTitle = '🏠 De vuelta en tu departamento';
+      let bannerSub = 'Viaje en colectivo Línea 620 finalizado';
+
+      if (direction === 'to_unlam' || direction === 'campus_exterior') {
+        targetScene = 'campus_exterior';
+        targetX = 24; targetY = 108; targetDir = DIR.UP;
+        totalMin = direction === 'campus_exterior' ? 15 : 40;
+        bannerTitle = '🏫 Llegaste a la UNLaM';
+        bannerSub = 'Entrada Principal · Av. Florencio Varela';
+      } else if (direction === 'plaza_san_justo') {
+        targetScene = 'plaza_san_justo';
+        targetX = 29; targetY = 14; targetDir = DIR.LEFT;
+        totalMin = 15;
+        bannerTitle = '🌳 Plaza de San Justo';
+        bannerSub = 'Plaza Gral. San Martín · Peatonal Arieta';
+      }
+
       commuteSeq = {
-        dir: direction,
+        dir: targetScene === 'departamento' ? 'to_home' : 'to_unlam',
         elapsed: 0,
-        duration: 4.2,
+        duration: totalMin <= 15 ? 2.8 : 4.2,
         startMin: clock ? clock.getMinutes() : 300,
-        totalMin: 40,
+        totalMin,
         appliedMin: 0,
-        targetScene: toUnlam ? 'campus_exterior' : 'departamento',
-        targetX: toUnlam ? 24 : 7,
-        targetY: toUnlam ? 108 : 8,
-        targetDir: DIR.UP,
-        bannerTitle: opts.bannerTitle || (toUnlam ? '🏫 Llegaste a la UNLaM' : '🏠 De vuelta en tu departamento'),
-        bannerSub: opts.bannerSub || (toUnlam ? 'Entrada Principal · Av. Florencio Varela' : 'Viaje en colectivo Línea 620 finalizado')
+        targetScene,
+        targetX,
+        targetY,
+        targetDir,
+        bannerTitle: opts.bannerTitle || bannerTitle,
+        bannerSub: opts.bannerSub || bannerSub
       };
       player.moving = false;
       player.frame = 0;
@@ -1119,6 +1658,7 @@ window.UNLaM = window.UNLaM || {};
       player.moving = false;
       player.frame = 0;
       ns.Audio.playInteract();
+      grantAchievement('pass_out');
       passOutSeq = { phase: 'collapse', timer: 1.15, rescuers: [] };
       if (cb.onBanner) {
         cb.onBanner('💤 ¡0% de sueño!', 'Te quedaste dormido/a en el lugar...');
@@ -1283,6 +1823,10 @@ window.UNLaM = window.UNLaM || {};
       if (clock) {
         const prevMin = clock.getMinutes();
         const wrapped = clock.advance(dt);
+        if (wrapped && kovac) {
+          kovac.pushDailyDM(clock.getDay());
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+        }
         const curMin = clock.getMinutes();
         const deltaMin = wrapped ? (1440 - prevMin + curMin) : (curMin - prevMin);
         if (needs && deltaMin > 0) {
@@ -1317,7 +1861,7 @@ window.UNLaM = window.UNLaM || {};
           return;
         }
         const m = clock.getMinutes();
-        if (currentScene.id !== 'departamento') {
+        if (currentScene.id !== 'departamento' && currentScene.id !== 'plaza_san_justo') {
           if (ns.Time.isCurfewWarning(m) && warnedCurfewDay !== clock.getDay()) {
             warnedCurfewDay = clock.getDay();
             if (cb.onBanner) {
@@ -1333,6 +1877,25 @@ window.UNLaM = window.UNLaM || {};
 
       updateNPCs(dt);
       updateMorningRush(dt);
+
+      // Lluvia dinámica en exterior
+      if (clock && currentScene.isOutdoor) {
+        const w = clock.getWeather ? clock.getWeather() : null;
+        if (w && w.id === 'rain') {
+          grantAchievement('rain_walker');
+          const vwR = window.innerWidth || 1280;
+          const vhR = window.innerHeight || 720;
+          for (let r = 0; r < raindrops.length; r++) {
+            const d = raindrops[r];
+            d.x -= d.speed * 0.25 * dt;
+            d.y += d.speed * dt;
+            if (d.y > vhR + 20 || d.x < -20) {
+              d.x = Math.random() * (vwR + 200);
+              d.y = -20 - Math.random() * 60;
+            }
+          }
+        }
+      }
 
       let dx = 0;
       let dy = 0;
@@ -1456,8 +2019,12 @@ window.UNLaM = window.UNLaM || {};
         drawables.push({
           sortY: npy + TILE,
           draw: function () {
-            if (!npc.sheet) npc.sheet = ns.Character.buildCharacterSheet(npc.config);
-            ns.Character.drawCharacterFrame(ctx, npc.sheet, npc.dir, npc.frame || 0, npx - 2, npy - 16, 1.5);
+            if (npc.spriteKind === 'dog' && ns.Character.drawDogSprite) {
+              ns.Character.drawDogSprite(ctx, npc.dir, npc.frame || 0, npx, npy + 4);
+            } else {
+              if (!npc.sheet) npc.sheet = ns.Character.buildCharacterSheet(npc.config);
+              ns.Character.drawCharacterFrame(ctx, npc.sheet, npc.dir, npc.frame || 0, npx - 2, npy - 16, 1.5);
+            }
           }
         });
       }
@@ -1503,12 +2070,7 @@ window.UNLaM = window.UNLaM || {};
       drawables.push({
         sortY: player.y + TILE,
         draw: function () {
-          if (commuteSeq) {
-        updateBusCommute(dt);
-        return;
-      }
-
-      if (passOutSeq) {
+          if (passOutSeq) {
             ctx.save();
             ctx.translate(Math.round(player.x + 16), Math.round(player.y + 18));
             ctx.rotate(-Math.PI / 2);
@@ -1612,15 +2174,18 @@ window.UNLaM = window.UNLaM || {};
         const distTiles = Math.hypot((npx - (player.x + TILE / 2)) / TILE, ((npy + 22) - player.y) / TILE);
         if (distTiles > 11) continue;
 
+        const showProximity = !!(npc.proximityText && distTiles <= (npc.proximityRadius || 4));
         const showChatter = npc.chatter && npc.chatter.length > 0 && (npc.bubbleTimer || 0) < 2.8;
-        if (showChatter) {
-          const phrase = npc.chatter[(npc.bubbleIdx || 0) % npc.chatter.length];
+        if (showProximity || showChatter) {
+          const phrase = showProximity
+            ? npc.proximityText
+            : npc.chatter[(npc.bubbleIdx || 0) % npc.chatter.length];
           ctx.font = 'bold 10px "Courier New", monospace';
           const tw = Math.ceil(ctx.measureText(phrase).width);
           const bw = tw + 12;
           const bh = 18;
           const bx = Math.round(npx - bw / 2);
-          const by = Math.round(npy - bh - 4);
+          const by = Math.round(npy - bh - 4 + (npc.spriteKind === 'dog' ? 18 : 0));
           ctx.fillStyle = '#182230';
           ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
           ctx.fillStyle = '#fffdf5';
@@ -1637,7 +2202,7 @@ window.UNLaM = window.UNLaM || {};
           const bw = tw + 8;
           const bh = 14;
           const bx = Math.round(npx - bw / 2);
-          const by = Math.round(npy - bh + 2);
+          const by = Math.round(npy - bh + 2 + (npc.spriteKind === 'dog' ? 18 : 0));
           ctx.fillStyle = npc.role === 'professor' ? 'rgba(0, 74, 45, 0.86)' : 'rgba(15, 23, 34, 0.72)';
           ctx.fillRect(bx, by, bw, bh);
           ctx.fillStyle = npc.role === 'professor' ? '#f5d76e' : '#e6eef8';
@@ -1645,6 +2210,27 @@ window.UNLaM = window.UNLaM || {};
         }
       }
       ctx.restore();
+
+      // Clima exterior (nublado / lluvia de San Justo)
+      if (clock && currentScene.isOutdoor && clock.getWeather) {
+        const w = clock.getWeather();
+        if (w.id === 'cloudy') {
+          ctx.fillStyle = 'rgba(110, 130, 155, 0.08)';
+          ctx.fillRect(0, 0, vw, vh);
+        } else if (w.id === 'rain') {
+          ctx.fillStyle = 'rgba(40, 65, 105, 0.16)';
+          ctx.fillRect(0, 0, vw, vh);
+          ctx.strokeStyle = 'rgba(175, 215, 255, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          for (let r = 0; r < raindrops.length; r++) {
+            const d = raindrops[r];
+            ctx.moveTo(Math.round(d.x), Math.round(d.y));
+            ctx.lineTo(Math.round(d.x - d.len * 0.25), Math.round(d.y + d.len));
+          }
+          ctx.stroke();
+        }
+      }
 
       if (transition && transition.alpha > 0) {
         ctx.fillStyle = 'rgba(0,0,0,' + transition.alpha.toFixed(3) + ')';
@@ -1747,15 +2333,20 @@ window.UNLaM = window.UNLaM || {};
         const isNewDay = clock.getDay() > prevDay;
         warnedCurfewDay = -1;
         syncAcademicsAndNotify();
+        let bonus = 0;
         if (needs) {
-          const bonus = needs.sleepRecovery(isNewDay);
+          const extra = (story && story.hasPerk('extra_allowance')) ? 1500 : 0;
+          bonus = needs.sleepRecovery(isNewDay, extra);
           warnedLow = { hunger: false, energy: false, bladder: false };
           if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
-          if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
-          return bonus;
         }
         if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
-        return 0;
+        if (kovac && isNewDay) {
+          kovac.pushDailyDM(clock.getDay());
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+        }
+        saveGame(true);
+        return bonus;
       },
       sleepToNextClassDay: function () {
         if (!clock || !academics) return 0;
@@ -1768,12 +2359,18 @@ window.UNLaM = window.UNLaM || {};
         warnedCurfewDay = -1;
         let bonus = 0;
         if (needs) {
-          bonus = needs.sleepRecovery(daysSlept > 0);
+          const extra = (story && story.hasPerk('extra_allowance')) ? 1500 : 0;
+          bonus = needs.sleepRecovery(daysSlept > 0, extra);
           warnedLow = { hunger: false, energy: false, bladder: false };
           if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
         }
         if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
         if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+        if (kovac && daysSlept > 0) {
+          kovac.pushDailyDM(clock.getDay());
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+        }
+        saveGame(true);
         return bonus;
       },
       reenrollCurrentSubject: function () {
@@ -1796,8 +2393,15 @@ window.UNLaM = window.UNLaM || {};
       getNeedsState: function () { return needs ? needs.getState() : null; },
       buyItem: function (shopType, itemId) {
         if (!needs) return { ok: false, reason: 'Sistema no disponible' };
-        const res = needs.buyItem(shopType, itemId);
+        let discount = 1;
+        if (shopType === 'kiosco_plaza' && story && story.hasPerk('plaza_discount')) discount = 0.75;
+        else if ((shopType === 'buffet' || shopType === 'copiado') && story && story.hasPerk('discount')) discount = 0.75;
+        const res = needs.buyItem(shopType, itemId, discount);
         if (res.ok) {
+          if (story) {
+            story.recordAction((shopType === 'buffet' || shopType === 'kiosco_plaza') ? 'bought_buffet' : 'bought_apunte', 1);
+            syncQuestsAndNotify();
+          }
           warnedLow.hunger = needs.getState().lowHunger;
           warnedLow.energy = needs.getState().lowEnergy;
           warnedLow.bladder = needs.getState().lowBladder;
@@ -1807,6 +2411,60 @@ window.UNLaM = window.UNLaM || {};
       },
       goToCampusFromHome: function () {
         startBusCommute('to_unlam');
+      },
+      goToPlazaFromHome: function () {
+        startBusCommute('plaza_san_justo');
+      },
+      completeInteractiveClass,
+      triggerDailyEvent,
+      getKovacState: getKovacSnapshot,
+      markKovacRead: function () {
+        if (kovac) {
+          kovac.markAllRead();
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+        }
+      },
+      likeKovacPost: function (postId) {
+        if (!kovac) return { ok: false };
+        const res = kovac.likePost(postId);
+        if (res.ok && story && res.authorId && res.authorId !== 'player') {
+          story.boostAffinity(res.authorId, 2);
+          if (cb.onStoryUpdate) cb.onStoryUpdate(getStorySnapshot());
+        }
+        if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+        return res;
+      },
+      publishKovacPost: function (templateIdx) {
+        if (!kovac) return { ok: false, reason: 'KovacApp no disponible' };
+        const res = kovac.publishPlayerPost(templateIdx, playerConfig.name || 'Estudiante', clock ? clock.getDay() : 1);
+        if (res.ok) {
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+          saveGame(true);
+        }
+        return res;
+      },
+      replyKovacDM: function (contactId, choiceIdx) {
+        if (!kovac) return { ok: false, reason: 'KovacApp no disponible' };
+        const res = kovac.replyDM(contactId, choiceIdx, clock ? clock.getDay() : 1);
+        if (res.ok) {
+          applyEffectBundle(res.effects);
+          if (story) story.boostAffinity(contactId, 10);
+          syncQuestsAndNotify();
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+          saveGame(true);
+        }
+        return res;
+      },
+      pingKovacContact: function (contactId) {
+        if (!kovac) return { ok: false, reason: 'KovacApp no disponible' };
+        const res = kovac.pingContact(contactId, clock ? clock.getDay() : 1);
+        if (res.ok) {
+          if (story) story.boostAffinity(contactId, res.affinityBonus || 8);
+          syncQuestsAndNotify();
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+          saveGame(true);
+        }
+        return res;
       },
       getAcademicsState: function () { return academics ? academics.getState() : null; },
       previewLibrarySession: function () {
@@ -1822,10 +2480,16 @@ window.UNLaM = window.UNLaM || {};
         const nSt = needs.getState();
         const curSubj = academics.getState().subjects.find(function (s) { return s.id === subjectId; });
         const hasApunte = !!(nSt && curSubj && nSt.inventory.some(function (it) { return it.id === curSubj.apunteId; }));
-        const res = academics.studyInLibrary(subjectId, hasApunte, plan.actualHours);
+        const boostedHours = (story && story.hasPerk('library_boost')) ? Math.round(plan.actualHours * 1.2 * 10) / 10 : plan.actualHours;
+        const res = academics.studyInLibrary(subjectId, hasApunte, boostedHours);
         if (res.ok) {
           clock.addMinutes(plan.durationMin);
           needs.applyLibraryCost(plan.cost, plan.limitingStat);
+          if (story) {
+            story.recordAction('studied_library', plan.actualHours);
+            grantAchievement('library_rat');
+            syncQuestsAndNotify();
+          }
           warnedLow.hunger = needs.getState().lowHunger;
           warnedLow.energy = needs.getState().lowEnergy;
           warnedLow.bladder = needs.getState().lowBladder;
@@ -1834,6 +2498,7 @@ window.UNLaM = window.UNLaM || {};
           if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
           if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
           res.plan = plan;
+          res.hoursStudied = plan.actualHours;
         }
         return res;
       },
@@ -1847,8 +2512,33 @@ window.UNLaM = window.UNLaM || {};
         }
         if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
         if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+        if (res && res.graduated) grantAchievement('ingreso_grad');
+        syncQuestsAndNotify();
+        saveGame(true);
         return res;
       },
+      drinkMate: function () {
+        if (!needs || !needs.drinkMate) return { ok: false, reason: 'Sistema no disponible' };
+        const res = needs.drinkMate();
+        if (res.ok) {
+          ns.Audio.playInteract();
+          grantAchievement('mate_lover');
+          warnedLow.hunger = needs.getState().lowHunger;
+          warnedLow.energy = needs.getState().lowEnergy;
+          warnedLow.bladder = needs.getState().lowBladder;
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        }
+        return res;
+      },
+      getStoryState: getStorySnapshot,
+      saveGame,
+      loadSavedGame: function () {
+        if (!ns.Save) return false;
+        const data = ns.Save.load();
+        if (!data) return false;
+        return importSaveData(data);
+      },
+      resetNewGame,
       stayInApartment: function () {
         if (currentScene.id === 'departamento') {
           player.x = 7 * TILE;

@@ -16,6 +16,8 @@ window.UNLaM = window.UNLaM || {};
     let started = false;
     let dialogueOpen = false;
     let dialogueOnClose = null;
+    let dialogueChoicesCb = null;
+    let journalTab = 'quests';
     let homeDoorMode = false;
     let activeFilter = 'all';
     let selectedEntry = null;
@@ -34,6 +36,35 @@ window.UNLaM = window.UNLaM || {};
     const dialogueBox = document.getElementById('dialogue-box');
     const dialogueSpeaker = document.getElementById('dialogue-speaker');
     const dialogueText = document.getElementById('dialogue-text');
+    const dialogueChoicesEl = document.getElementById('dialogue-choices');
+    const dialogueFooter = document.getElementById('dialogue-footer');
+    const continueBar = document.getElementById('continue-bar');
+    const continueSummary = document.getElementById('continue-summary');
+    const btnContinueGame = document.getElementById('btn-continue-game');
+    const hudQuest = document.getElementById('hud-quest');
+    const hudQuestText = document.getElementById('hud-quest-text');
+    const journalModal = document.getElementById('journal-modal');
+    const journalBody = document.getElementById('journal-body');
+    const tabQuests = document.getElementById('tab-quests');
+    const tabBonds = document.getElementById('tab-bonds');
+    const tabAchievements = document.getElementById('tab-achievements');
+    const classModal = document.getElementById('class-modal');
+    const classTitle = document.getElementById('class-title');
+    const classSubtitle = document.getElementById('class-subtitle');
+    const classTimerEl = document.getElementById('class-timer');
+    const classBody = document.getElementById('class-body');
+    const phoneModal = document.getElementById('phone-modal');
+    const phoneBody = document.getElementById('phone-body');
+    const hudPhoneBadge = document.getElementById('hud-phone-badge');
+    const tabKFeed = document.getElementById('tab-k-feed');
+    const tabKChats = document.getElementById('tab-k-chats');
+    const tabKContacts = document.getElementById('tab-k-contacts');
+    const phoneDailyEventBtn = document.getElementById('phone-daily-event-btn');
+    const btnHomePlaza = document.getElementById('btn-home-plaza');
+    let phoneTab = 'feed';
+    let activeChatId = null;
+    let classInterval = null;
+    let classState = null;
 
     const creatorModal = document.getElementById('creator-modal');
     const creatorPreview = document.getElementById('creator-preview');
@@ -189,8 +220,105 @@ window.UNLaM = window.UNLaM || {};
                        !studyModal.classList.contains('hidden') ||
                        !academicsModal.classList.contains('hidden') ||
                        !examModal.classList.contains('hidden') ||
+                       !classModal.classList.contains('hidden') ||
+                       !phoneModal.classList.contains('hidden') ||
+                       !journalModal.classList.contains('hidden') ||
                        dialogueOpen;
       engine.setInputLocked(anyModal);
+    }
+
+    function updateStoryUI(st) {
+      if (!st) return;
+      if (st.activeMain) {
+        hudQuestText.textContent = '📌 ' + st.activeMain.title + ' (' + st.activeMain.progress + ')';
+      } else if (st.storyComplete) {
+        hudQuestText.textContent = '🎓 ¡Historia del Ingreso completada! (Q)';
+      }
+      if (!journalModal.classList.contains('hidden')) {
+        renderJournal(st);
+      }
+    }
+
+    function renderJournal(st) {
+      const data = st || engine.getStoryState();
+      if (!data) return;
+      tabQuests.classList.toggle('active', journalTab === 'quests');
+      tabBonds.classList.toggle('active', journalTab === 'bonds');
+      if (tabAchievements) tabAchievements.classList.toggle('active', journalTab === 'achievements');
+      journalBody.innerHTML = '';
+
+      if (journalTab === 'quests') {
+        const hdrMain = document.createElement('div');
+        hdrMain.className = 'opt-label';
+        hdrMain.textContent = 'Misiones principales (Ingreso + Grupo de Estudio)';
+        journalBody.appendChild(hdrMain);
+
+        data.mainQuests.forEach(function (q) {
+          const row = document.createElement('div');
+          row.className = 'shop-row' + (q.done ? ' quest-done' : '');
+          row.innerHTML =
+            '<div><div class="shop-row-name">' + (q.done ? '✅ ' : '📌 ') + q.title + '</div>' +
+            '<div class="shop-row-desc">' + q.desc + '</div></div>' +
+            '<div class="shop-row-right"><span class="shop-price">' + (q.done ? 'Completa' : q.progress + ' · +$' + q.reward) + '</span></div>';
+          journalBody.appendChild(row);
+        });
+
+        const hdrSide = document.createElement('div');
+        hdrSide.className = 'opt-label';
+        hdrSide.style.marginTop = '8px';
+        hdrSide.textContent = 'Misiones secundarias';
+        journalBody.appendChild(hdrSide);
+
+        data.sideQuests.forEach(function (q) {
+          const row = document.createElement('div');
+          row.className = 'shop-row' + (q.done ? ' quest-done' : '');
+          row.innerHTML =
+            '<div><div class="shop-row-name">' + (q.done ? '✅ ' : '⭐ ') + q.title + '</div>' +
+            '<div class="shop-row-desc">' + q.desc + '</div></div>' +
+            '<div class="shop-row-right"><span class="shop-price">' + (q.done ? 'Completa' : q.progress + ' · +$' + q.reward) + '</span></div>';
+          journalBody.appendChild(row);
+        });
+      } else if (journalTab === 'bonds') {
+        data.companions.forEach(function (c) {
+          const pct = Math.min(100, Math.round((c.affinity / 100) * 100));
+          const row = document.createElement('div');
+          row.className = 'shop-row';
+          row.innerHTML =
+            '<div><div class="shop-row-name">' + c.icon + ' ' + c.name + ' · Rango ' + c.rank + '/3</div>' +
+            '<div class="shop-row-desc">' + c.location + ' · ' + (c.perkActive ? '✅ ' : '🔒 ') + c.perkLabel + '</div>' +
+            '<div class="bond-bar"><div class="bond-fill" style="width:' + pct + '%"></div></div></div>' +
+            '<div class="shop-row-right"><span class="shop-price">' + c.affinity + '/100</span></div>';
+          journalBody.appendChild(row);
+        });
+      } else {
+        const achList = data.achievements || [];
+        const hdrAch = document.createElement('div');
+        hdrAch.className = 'opt-label';
+        hdrAch.textContent = (data.unlockedCount || 0) + ' / ' + achList.length + ' logros desbloqueados';
+        journalBody.appendChild(hdrAch);
+
+        achList.forEach(function (a) {
+          const row = document.createElement('div');
+          row.className = 'shop-row' + (a.unlocked ? ' quest-done' : ' achievement-locked');
+          row.innerHTML =
+            '<div><div class="shop-row-name">' + (a.unlocked ? '✅ ' + a.icon : '🔒') + ' ' + a.title + '</div>' +
+            '<div class="shop-row-desc">' + a.desc + '</div></div>' +
+            '<div class="shop-row-right"><span class="shop-price">' + (a.unlocked ? 'Obtenido' : 'Bloqueado') + '</span></div>';
+          journalBody.appendChild(row);
+        });
+      }
+    }
+
+    function toggleJournal() {
+      if (!started) return;
+      if (journalModal.classList.contains('hidden')) {
+        renderJournal(engine.getStoryState());
+        journalModal.classList.remove('hidden');
+        updateLock();
+      } else {
+        journalModal.classList.add('hidden');
+        updateLock();
+      }
     }
 
     function updateAcademicsUI(st) {
@@ -292,7 +420,7 @@ window.UNLaM = window.UNLaM || {};
         row.className = 'shop-row';
         row.innerHTML =
           '<div><div class="shop-row-name">' + subj.icon + ' ' + subj.name + '</div>' +
-          '<div class="shop-row-desc">' + subj.roomLabel + ' · Biblioteca: ' + subj.libSessions + 'h (+' + subj.libBonus + ' pts)</div></div>' +
+          '<div class="shop-row-desc">' + subj.roomLabel + ' · Biblio: ' + subj.libSessions + 'h (+' + subj.libBonus + ' pts) · Clase/Apuntes: +' + (subj.classBonus || 0) + ' pts (' + (subj.classNotesScore || 0) + 'p)</div></div>' +
           '<div class="shop-row-right"><span class="shop-price">' + badge + '</span>' + extra + '</div>';
         const reBtn = row.querySelector('.btn-reenroll');
         if (reBtn) {
@@ -335,7 +463,7 @@ window.UNLaM = window.UNLaM || {};
         finished: false
       };
       examTitle.textContent = '📝 Examen · ' + access.subject.name;
-      examSubtitle.textContent = access.subject.roomLabel + ' · Bonus Biblioteca: +' + access.libBonus + ' pts';
+      examSubtitle.textContent = access.subject.roomLabel + ' · Bonus Biblio: +' + access.libBonus + ' pts · Apuntes: +' + (access.classBonus || 0) + ' pts';
       if (access.lateMinutes > 0) {
         examLateBanner.textContent = '⏱ Llegaste ' + access.lateMinutes + ' min tarde — Tiempo reducido a ' + access.timeLimitSec + 's';
         examLateBanner.classList.remove('hidden');
@@ -404,7 +532,7 @@ window.UNLaM = window.UNLaM || {};
         '<div class="exam-result">' +
         '<div class="exam-grade ' + (res.passed ? '' : 'fail') + '">' + res.grade + ' / 10</div>' +
         '<div><strong>' + (res.passed ? '🎉 ¡APROBASTE ' + res.subject.name.toUpperCase() + '!' : '😢 Desaprobaste ' + res.subject.name) + '</strong></div>' +
-        '<div class="modal-subtitle">Respuestas correctas: ' + res.correctCount + '/' + res.totalQuestions + ' (' + res.examPts + ' pts) + Biblioteca (+' + res.libBonus + ' pts)</div>' +
+        '<div class="modal-subtitle">Respuestas correctas: ' + res.correctCount + '/' + res.totalQuestions + ' (' + res.examPts + ' pts) + Biblioteca (+' + res.libBonus + ' pts) + Apuntes (+' + (res.classBonus || 0) + ' pts)</div>' +
         '<div class="home-status">' +
         (res.graduated ? '🎓 ¡Completaste todo el Ingreso Pre-Universitario de Ingeniería (Matemática, Geometría y Seminario)!' :
          res.passed ? 'Siguiente materia asignada: <strong>' + res.nextSubject.name + '</strong> en ' + res.nextSubject.roomLabel + ' (16 clases).' :
@@ -418,6 +546,349 @@ window.UNLaM = window.UNLaM || {};
         examState = null;
         updateLock();
       });
+    }
+
+    function stopClassTimer() {
+      if (classInterval) {
+        clearInterval(classInterval);
+        classInterval = null;
+      }
+    }
+
+    function startClassModal(session) {
+      if (!session) return;
+      stopClassTimer();
+      classState = {
+        session,
+        phase: 'notes',
+        timeLeft: 15,
+        pickedIdx: {},
+        notesCorrect: 0,
+        notesWrong: 0,
+        exIdx: 0,
+        exercisesCorrect: 0,
+        finished: false
+      };
+      classTitle.textContent = session.subject.icon + ' ' + session.subject.name + ' · Clase ' + session.classNumber + '/' + session.totalClasses;
+      classSubtitle.textContent = 'Tema: ' + session.topic;
+      classTimerEl.textContent = classState.timeLeft + 's';
+      classTimerEl.classList.remove('urgent');
+      classModal.classList.remove('hidden');
+      updateLock();
+      renderClassNotesPhase();
+
+      classInterval = setInterval(function () {
+        if (!classState || classState.finished) { stopClassTimer(); return; }
+        classState.timeLeft -= 1;
+        classTimerEl.textContent = Math.max(0, classState.timeLeft) + 's';
+        classTimerEl.classList.toggle('urgent', classState.timeLeft <= 5);
+        if (classState.timeLeft <= 0) {
+          if (classState.phase === 'notes') {
+            enterClassExercisesPhase();
+          } else {
+            finishInteractiveClassUI();
+          }
+        }
+      }, 1000);
+    }
+
+    function renderClassNotesPhase() {
+      if (!classState) return;
+      const s = classState.session;
+      classBody.innerHTML =
+        '<div class="class-phase-badge">FASE 1 · TOMAR APUNTES CLAVE (' + classState.notesCorrect + '/3)</div>' +
+        '<div class="exam-question">Elegí rápido los 3 conceptos clave del pizarrón y evitá las distracciones:</div>' +
+        '<div class="note-card-grid"></div>';
+      const grid = classBody.querySelector('.note-card-grid');
+      s.noteCards.forEach(function (card, idx) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'note-card';
+        if (classState.pickedIdx[idx] === 'ok') b.classList.add('picked-ok');
+        if (classState.pickedIdx[idx] === 'bad') b.classList.add('picked-bad');
+        b.disabled = !!classState.pickedIdx[idx];
+        b.textContent = (classState.pickedIdx[idx] === 'ok' ? '✓ ' : classState.pickedIdx[idx] === 'bad' ? '✕ ' : '• ') + card.text;
+        b.addEventListener('click', function () {
+          if (!classState || classState.phase !== 'notes' || classState.pickedIdx[idx]) return;
+          if (card.isKey) {
+            ns.Audio.playInteract();
+            classState.pickedIdx[idx] = 'ok';
+            classState.notesCorrect += 1;
+            if (classState.notesCorrect >= 3) {
+              enterClassExercisesPhase();
+              return;
+            }
+          } else {
+            ns.Audio.playClick();
+            classState.pickedIdx[idx] = 'bad';
+            classState.notesWrong += 1;
+          }
+          renderClassNotesPhase();
+        });
+        grid.appendChild(b);
+      });
+    }
+
+    function enterClassExercisesPhase() {
+      if (!classState || classState.phase === 'exercises') return;
+      classState.phase = 'exercises';
+      classState.timeLeft = 25;
+      classTimerEl.textContent = '25s';
+      classTimerEl.classList.remove('urgent');
+      renderClassExercise();
+    }
+
+    function renderClassExercise() {
+      if (!classState) return;
+      const exs = classState.session.exercises;
+      const ex = exs[classState.exIdx];
+      if (!ex) {
+        finishInteractiveClassUI();
+        return;
+      }
+      classBody.innerHTML =
+        '<div class="class-phase-badge">FASE 2 · EJERCICIOS RÁPIDOS (' + (classState.exIdx + 1) + '/' + exs.length + ')</div>' +
+        '<div class="exam-question"></div>' +
+        '<div class="exam-options"></div>';
+      classBody.querySelector('.exam-question').textContent = ex.q;
+      const opts = classBody.querySelector('.exam-options');
+      ex.options.forEach(function (optText, i) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pixel-btn pixel-btn-block';
+        b.textContent = optText;
+        b.addEventListener('click', function () {
+          if (!classState || classState.finished) return;
+          if (i === ex.answer) {
+            ns.Audio.playInteract();
+            classState.exercisesCorrect += 1;
+          } else {
+            ns.Audio.playClick();
+          }
+          classState.exIdx += 1;
+          if (classState.exIdx >= exs.length) finishInteractiveClassUI();
+          else renderClassExercise();
+        });
+        opts.appendChild(b);
+      });
+    }
+
+    function finishInteractiveClassUI() {
+      if (!classState || classState.finished) return;
+      classState.finished = true;
+      stopClassTimer();
+      const totalEx = classState.session.exercises.length || 3;
+      const speedBonus = (classState.phase === 'exercises' && classState.timeLeft >= 8 && classState.exercisesCorrect >= 2) ? 1 : 0;
+      const rawPct = Math.round(((classState.notesCorrect / 3) * 0.4 + (classState.exercisesCorrect / totalEx) * 0.6) * 100);
+      const perf = {
+        notesCorrect: classState.notesCorrect,
+        exercisesCorrect: classState.exercisesCorrect,
+        speedBonus,
+        comprehensionPct: rawPct
+      };
+      const res = engine.completeInteractiveClass ? engine.completeInteractiveClass(perf) : null;
+      if (!res) {
+        classModal.classList.add('hidden');
+        classState = null;
+        updateLock();
+        return;
+      }
+      classBody.innerHTML =
+        '<div class="exam-result">' +
+        '<div class="exam-grade">' + rawPct + '%</div>' +
+        '<div><strong>' + (rawPct >= 75 ? '🌟 ¡Clase sobresaliente!' : rawPct >= 50 ? '👍 Buena cursada' : '📝 A reforzar con Gabo o Biblioteca') + '</strong></div>' +
+        '<div class="modal-subtitle">Apuntes clave: ' + classState.notesCorrect + '/3 · Ejercicios: ' + classState.exercisesCorrect + '/' + totalEx + (speedBonus ? ' · ⚡ Bonus velocidad +1' : '') + '</div>' +
+        '<div class="home-status">' +
+        'Sumaste <strong>+' + res.earnedPoints + ' pts</strong> de comprensión (Total: ' + res.classNotesScore + 'p · <strong>Bonus examen actual: +' + res.classBonus + ' pts</strong>).<br>' +
+        (res.examJustScheduled
+          ? '📝 ¡Completaste las 16 clases! Tu examen es el <strong>Día ' + res.examDay + ' a las 08:00</strong> en ' + res.subject.roomLabel + '.'
+          : 'Clase ' + res.classesAttended + '/' + res.required + ' · Próxima: Día ' + res.nextClassDay + ' (08:00–12:00).') +
+        '</div>' +
+        '<button id="btn-class-done" type="button" class="pixel-btn pixel-btn-primary">Salir del aula</button>' +
+        '</div>';
+      document.getElementById('btn-class-done').addEventListener('click', function () {
+        ns.Audio.playInteract();
+        classModal.classList.add('hidden');
+        classState = null;
+        updateLock();
+      });
+    }
+
+    function updateKovacUI(kSt) {
+      if (!kSt) return;
+      if (hudPhoneBadge) {
+        const unread = kSt.unreadCount || 0;
+        hudPhoneBadge.textContent = String(unread);
+        hudPhoneBadge.classList.toggle('hidden', unread <= 0);
+      }
+      if (!phoneModal.classList.contains('hidden')) {
+        renderPhone(kSt);
+      }
+    }
+
+    function renderPhone(kSt) {
+      const data = kSt || (engine.getKovacState ? engine.getKovacState() : null);
+      if (!data) return;
+      tabKFeed.classList.toggle('active', phoneTab === 'feed');
+      tabKChats.classList.toggle('active', phoneTab === 'chats');
+      tabKContacts.classList.toggle('active', phoneTab === 'contacts');
+      const clk = engine.getClockState();
+      const sSt = engine.getStoryState();
+      if (phoneDailyEventBtn && clk && ns.Story) {
+        const hasPendingDaily = !(sSt && clk && engine.getStoryState && ns.Story.DAILY_EVENTS && sSt.dailyEventsCount > 999);
+        phoneDailyEventBtn.classList.toggle('hidden', !hasPendingDaily);
+        phoneDailyEventBtn.textContent = '🎲 Evento del Día ' + clk.day;
+      }
+      phoneBody.innerHTML = '';
+
+      if (phoneTab === 'feed') {
+        const comp = document.createElement('div');
+        comp.className = 'kovac-composer';
+        const lbl = document.createElement('div');
+        lbl.className = 'opt-label';
+        lbl.textContent = data.canPostToday ? 'Publicar en KovacApp (1 por día)' : '✓ Ya publicaste hoy en el muro';
+        comp.appendChild(lbl);
+        if (data.canPostToday) {
+          const row = document.createElement('div');
+          row.className = 'chip-row';
+          data.postTemplates.forEach(function (tpl, idx) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'chip-btn';
+            b.textContent = tpl;
+            b.addEventListener('click', function () {
+              const res = engine.publishKovacPost(idx);
+              if (res && res.ok) {
+                ns.Audio.playInteract();
+                showBanner('📱 Publicado en KovacApp', 'Tus contactos ya están viendo tu estado');
+                renderPhone(engine.getKovacState());
+              }
+            });
+            row.appendChild(b);
+          });
+          comp.appendChild(row);
+        }
+        phoneBody.appendChild(comp);
+
+        data.posts.forEach(function (p) {
+          const card = document.createElement('div');
+          card.className = 'kovac-post';
+          card.innerHTML =
+            '<div class="kovac-post-head"><span><strong>' + p.icon + ' ' + p.authorName + '</strong><span class="kovac-handle">' + p.handle + '</span></span><span class="kovac-handle">Día ' + p.day + '</span></div>' +
+            '<div class="kovac-post-text"></div>' +
+            '<div class="kovac-post-foot"><span class="kovac-handle"></span><button type="button" class="pixel-btn pixel-btn-sm">' + (p.liked ? '❤️ ' : '🤍 ') + p.likes + '</button></div>';
+          card.querySelector('.kovac-post-text').textContent = p.text;
+          const likeBtn = card.querySelector('button');
+          likeBtn.disabled = !!p.liked;
+          likeBtn.addEventListener('click', function () {
+            ns.Audio.playClick();
+            engine.likeKovacPost(p.id);
+            renderPhone(engine.getKovacState());
+          });
+          phoneBody.appendChild(card);
+        });
+      } else if (phoneTab === 'chats') {
+        const unlocked = data.contacts.filter(function (c) { return c.unlocked; });
+        if (activeChatId && unlocked.some(function (c) { return c.id === activeChatId; })) {
+          const c = unlocked.find(function (u) { return u.id === activeChatId; });
+          const back = document.createElement('button');
+          back.type = 'button';
+          back.className = 'pixel-btn pixel-btn-sm';
+          back.style.alignSelf = 'flex-start';
+          back.textContent = '← Volver a chats · ' + c.icon + ' ' + c.name;
+          back.addEventListener('click', function () { ns.Audio.playClick(); activeChatId = null; renderPhone(engine.getKovacState()); });
+          phoneBody.appendChild(back);
+
+          const thread = document.createElement('div');
+          thread.className = 'kovac-chat-list';
+          c.messages.forEach(function (m) {
+            const b = document.createElement('div');
+            b.className = 'kovac-chat-bubble' + (m.from === 'me' ? ' kovac-chat-me' : '');
+            b.textContent = m.text;
+            thread.appendChild(b);
+          });
+          phoneBody.appendChild(thread);
+
+          if (c.pendingDM) {
+            const dmWrap = document.createElement('div');
+            dmWrap.className = 'kovac-composer';
+            const dmL = document.createElement('div');
+            dmL.className = 'opt-label';
+            dmL.textContent = 'Responder: ' + c.dmPrompt;
+            dmWrap.appendChild(dmL);
+            c.dmChoices.forEach(function (ch) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'pixel-btn pixel-btn-sm pixel-btn-block';
+              btn.textContent = ch.label;
+              btn.addEventListener('click', function () {
+                ns.Audio.playInteract();
+                engine.replyKovacDM(c.id, ch.idx);
+                renderPhone(engine.getKovacState());
+              });
+              dmWrap.appendChild(btn);
+            });
+            phoneBody.appendChild(dmWrap);
+          }
+
+          if (c.canPingToday) {
+            const pingBtn = document.createElement('button');
+            pingBtn.type = 'button';
+            pingBtn.className = 'pixel-btn pixel-btn-sm pixel-btn-primary';
+            pingBtn.textContent = '👋 Mandar saludo (+8 afinidad)';
+            pingBtn.addEventListener('click', function () {
+              ns.Audio.playInteract();
+              engine.pingKovacContact(c.id);
+              renderPhone(engine.getKovacState());
+            });
+            phoneBody.appendChild(pingBtn);
+          }
+        } else {
+          activeChatId = null;
+          unlocked.forEach(function (c) {
+            const row = document.createElement('div');
+            row.className = 'shop-row';
+            const last = c.messages[c.messages.length - 1];
+            row.innerHTML =
+              '<div><div class="shop-row-name">' + c.icon + ' ' + c.name + (c.pendingDM ? ' · 🔴' : '') + '</div>' +
+              '<div class="shop-row-desc">' + (last ? last.text.slice(0, 62) : c.bio) + '</div></div>' +
+              '<div class="shop-row-right"><button type="button" class="pixel-btn pixel-btn-sm pixel-btn-primary">Abrir</button></div>';
+            row.querySelector('button').addEventListener('click', function () {
+              ns.Audio.playClick();
+              activeChatId = c.id;
+              renderPhone(engine.getKovacState());
+            });
+            phoneBody.appendChild(row);
+          });
+        }
+      } else {
+        const hdr = document.createElement('div');
+        hdr.className = 'opt-label';
+        hdr.textContent = data.unlockedCount + ' / ' + data.totalContacts + ' contactos agregados';
+        phoneBody.appendChild(hdr);
+        data.contacts.forEach(function (c) {
+          const row = document.createElement('div');
+          row.className = 'shop-row' + (c.unlocked ? '' : ' achievement-locked');
+          row.innerHTML =
+            '<div><div class="shop-row-name">' + (c.unlocked ? c.icon : '🔒') + ' ' + c.name + ' <span class="kovac-handle">' + c.handle + '</span></div>' +
+            '<div class="shop-row-desc">' + (c.unlocked ? c.bio : 'Conocelo/a en: ' + c.location) + '</div></div>' +
+            '<div class="shop-row-right"><span class="shop-price">' + (c.unlocked ? 'Conectado' : 'Por conocer') + '</span></div>';
+          phoneBody.appendChild(row);
+        });
+      }
+    }
+
+    function togglePhone() {
+      if (!started) return;
+      if (phoneModal.classList.contains('hidden')) {
+        if (engine.markKovacRead) engine.markKovacRead();
+        renderPhone(engine.getKovacState());
+        phoneModal.classList.remove('hidden');
+        updateLock();
+      } else {
+        phoneModal.classList.add('hidden');
+        updateLock();
+      }
     }
 
     function applyBar(idFill, idVal, idWrap, val) {
@@ -469,14 +940,17 @@ window.UNLaM = window.UNLaM || {};
 
     function renderShopItems(shop) {
       const st = engine.getNeedsState();
+      const sSt = engine.getStoryState ? engine.getStoryState() : null;
+      const discount = (sSt && sSt.perks && sSt.perks.discount) ? 0.75 : 1;
       shopItems.innerHTML = '';
       shop.items.forEach(function (item) {
+        const finalPrice = Math.round(item.price * discount);
         const row = document.createElement('div');
         row.className = 'shop-row';
-        const canAfford = st && st.money >= item.price;
+        const canAfford = st && st.money >= finalPrice;
         row.innerHTML =
-          '<div><div class="shop-row-name">' + item.icon + ' ' + item.name + '</div><div class="shop-row-desc">' + item.desc + '</div></div>' +
-          '<div class="shop-row-right"><span class="shop-price">' + ns.Needs.formatMoney(item.price) + '</span>' +
+          '<div><div class="shop-row-name">' + item.icon + ' ' + item.name + '</div><div class="shop-row-desc">' + item.desc + (discount < 1 ? ' · (-25% Nahu)' : '') + '</div></div>' +
+          '<div class="shop-row-right"><span class="shop-price">' + ns.Needs.formatMoney(finalPrice) + '</span>' +
           '<button type="button" class="pixel-btn pixel-btn-sm pixel-btn-primary">' + (canAfford ? 'Comprar' : 'Sin saldo') + '</button></div>';
         const btn = row.querySelector('button');
         btn.disabled = !canAfford;
@@ -510,6 +984,28 @@ window.UNLaM = window.UNLaM || {};
         '<div class="bag-stat-card">⚡ Sueño<br><strong>' + st.energy + '%</strong></div>' +
         '<div class="bag-stat-card">🚽 Baño<br><strong>' + st.bladder + '%</strong></div>';
       bagItems.innerHTML = '';
+      if (st.hasMate) {
+        const mateBar = document.createElement('div');
+        mateBar.className = 'mate-action-bar';
+        const btnMate = document.createElement('button');
+        btnMate.type = 'button';
+        btnMate.className = 'pixel-btn pixel-btn-sm pixel-btn-primary';
+        btnMate.disabled = st.mateCharges <= 0;
+        btnMate.textContent = st.mateCharges > 0
+          ? '🧉 Tomar mate (' + st.mateCharges + '/3 cebadas)'
+          : '🧉 Sin agua caliente (buscá un dispenser)';
+        btnMate.addEventListener('click', function () {
+          const res = engine.drinkMate ? engine.drinkMate() : { ok: false };
+          if (res.ok) {
+            showBanner('🧉 ¡Unos buenos mates!', 'Energía +16% · Hambre +8% (' + res.mateCharges + '/3 cebadas)');
+            renderBag(engine.getNeedsState());
+          } else if (res.reason) {
+            showBanner('🧉 Termo vacío', res.reason);
+          }
+        });
+        mateBar.appendChild(btnMate);
+        bagItems.appendChild(mateBar);
+      }
       if (!st.inventory || st.inventory.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'map-item-sub';
@@ -542,7 +1038,8 @@ window.UNLaM = window.UNLaM || {};
       if (!state) return;
       hudClockIcon.textContent = state.phase.icon;
       hudClockTime.textContent = state.formatted;
-      hudClockDay.textContent = 'Día ' + state.day + ' · ' + state.phase.label;
+      const weatherTxt = state.weather ? (' · ' + state.weather.icon + ' ' + state.weather.label) : '';
+      hudClockDay.textContent = 'Día ' + state.day + ' · ' + state.phase.label + weatherTxt;
       btnClockSpeed.textContent = state.speedMult === 0 ? '⏸' : (state.speedMult + 'x');
       hudClock.classList.remove('phase-dawn', 'phase-sunset', 'phase-night', 'phase-curfew');
       if (state.isCurfew || state.isCurfewWarning) {
@@ -618,7 +1115,14 @@ window.UNLaM = window.UNLaM || {};
 
     function openCreator() {
       creatorCloseX.classList.toggle('hidden', !started);
-      startBtn.textContent = started ? 'Guardar cambios' : '¡Entrar a la UNLaM!';
+      if (continueBar) {
+        const hasSave = !started && ns.Save && ns.Save.hasSave();
+        continueBar.classList.toggle('hidden', !hasSave);
+        if (hasSave) {
+          continueSummary.textContent = ns.Save.getSummary() || '';
+        }
+      }
+      startBtn.textContent = started ? 'Guardar cambios' : '¡Nueva partida!';
       creatorModal.classList.remove('hidden');
       refreshCreatorUI();
       updateLock();
@@ -634,6 +1138,10 @@ window.UNLaM = window.UNLaM || {};
     function openDialogue(speaker, text, onClose) {
       dialogueOpen = true;
       dialogueOnClose = typeof onClose === 'function' ? onClose : null;
+      dialogueChoicesCb = null;
+      dialogueChoicesEl.classList.add('hidden');
+      dialogueChoicesEl.innerHTML = '';
+      dialogueFooter.classList.remove('hidden');
       dialogueSpeaker.textContent = speaker;
       dialogueText.textContent = text;
       dialogueBox.classList.remove('hidden');
@@ -641,8 +1149,42 @@ window.UNLaM = window.UNLaM || {};
       updateLock();
     }
 
+    function openChoiceDialogue(interaction, onPick) {
+      dialogueOpen = true;
+      dialogueOnClose = null;
+      dialogueChoicesCb = { interaction, onPick };
+      dialogueSpeaker.textContent = interaction.speaker;
+      dialogueText.textContent = interaction.text;
+      dialogueChoicesEl.innerHTML = '';
+      dialogueChoicesEl.classList.remove('hidden');
+      dialogueFooter.classList.add('hidden');
+      interaction.choices.forEach(function (ch, idx) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pixel-btn dialogue-choice-btn';
+        b.disabled = !!ch.locked;
+        b.innerHTML = '<kbd>' + (idx + 1) + '</kbd> <span></span>';
+        b.querySelector('span').textContent = ch.label + (ch.locked ? ' (sin saldo)' : '');
+        b.addEventListener('click', function () {
+          if (ch.locked) return;
+          const cbPick = onPick;
+          dialogueChoicesCb = null;
+          dialogueOpen = false;
+          dialogueChoicesEl.classList.add('hidden');
+          dialogueFooter.classList.remove('hidden');
+          dialogueBox.classList.add('hidden');
+          updateLock();
+          if (cbPick) cbPick(ch.idx);
+        });
+        dialogueChoicesEl.appendChild(b);
+      });
+      dialogueBox.classList.remove('hidden');
+      interactHint.classList.add('hidden');
+      updateLock();
+    }
+
     function closeDialogue() {
-      if (!dialogueOpen) return;
+      if (!dialogueOpen || dialogueChoicesCb) return;
       const cbClose = dialogueOnClose;
       dialogueOnClose = null;
       dialogueOpen = false;
@@ -890,10 +1432,33 @@ window.UNLaM = window.UNLaM || {};
       previewWalk = !previewWalk;
       e.target.textContent = previewWalk ? 'Caminar' : 'Quieto';
     });
+    if (btnContinueGame) {
+      btnContinueGame.addEventListener('click', function () {
+        ns.Audio.playInteract();
+        if (engine.loadSavedGame && engine.loadSavedGame()) {
+          const savedChar = ns.Save && ns.Save.load() ? ns.Save.load().character : null;
+          if (savedChar) {
+            charCfg = Object.assign({}, savedChar);
+            hudName.textContent = charCfg.name || 'Estudiante';
+            C.drawCharacterPortrait(hudPortrait, charCfg);
+          }
+          closeCreator();
+          updateClockUI(engine.getClockState());
+          updateNeedsUI(engine.getNeedsState());
+          updateAcademicsUI(engine.getAcademicsState());
+          updateStoryUI(engine.getStoryState());
+          updateKovacUI(engine.getKovacState ? engine.getKovacState() : null);
+          showBanner('▶ Partida cargada', engine.getCurrentScene().name);
+        }
+      });
+    }
     startBtn.addEventListener('click', function () {
       ns.Audio.playInteract();
       applyCharacterToGame();
       const firstTime = !started;
+      if (firstTime && engine.resetNewGame) {
+        engine.resetNewGame(charCfg);
+      }
       closeCreator();
       if (firstTime) {
         const cur = engine.getCurrentScene();
@@ -901,7 +1466,9 @@ window.UNLaM = window.UNLaM || {};
         updateClockUI(st);
         updateNeedsUI(engine.getNeedsState());
         updateAcademicsUI(engine.getAcademicsState());
-        showBanner('¡Bienvenido/a a ' + cur.name + '!', 'Te despertás a las 05:00 · Tomá el colectivo 620 para ir a la UNLaM (ingreso Ingeniería en DIIT)');
+        updateStoryUI(engine.getStoryState());
+        updateKovacUI(engine.getKovacState ? engine.getKovacState() : null);
+        showBanner('¡Bienvenido/a a ' + cur.name + '!', 'Hablá con el grupo afuera del DIIT o abrí KovacApp [P]');
       }
     });
     creatorCloseX.addEventListener('click', function () {
@@ -912,6 +1479,38 @@ window.UNLaM = window.UNLaM || {};
     // --- LISTENERS HUD Y MODALES ---
     document.getElementById('hud-avatar-btn').addEventListener('click', function () { ns.Audio.playClick(); openCreator(); });
     document.getElementById('btn-char').addEventListener('click', function () { ns.Audio.playClick(); openCreator(); });
+    document.getElementById('hud-quest').addEventListener('click', function () { ns.Audio.playClick(); toggleJournal(); });
+    document.getElementById('btn-journal').addEventListener('click', function () { ns.Audio.playClick(); toggleJournal(); });
+    document.getElementById('btn-phone').addEventListener('click', function () { ns.Audio.playClick(); togglePhone(); });
+    document.getElementById('btn-phone-close').addEventListener('click', function () { ns.Audio.playClick(); phoneModal.classList.add('hidden'); updateLock(); });
+    tabKFeed.addEventListener('click', function () { ns.Audio.playClick(); phoneTab = 'feed'; activeChatId = null; renderPhone(engine.getKovacState()); });
+    tabKChats.addEventListener('click', function () { ns.Audio.playClick(); phoneTab = 'chats'; renderPhone(engine.getKovacState()); });
+    tabKContacts.addEventListener('click', function () { ns.Audio.playClick(); phoneTab = 'contacts'; activeChatId = null; renderPhone(engine.getKovacState()); });
+    if (phoneDailyEventBtn) {
+      phoneDailyEventBtn.addEventListener('click', function () {
+        ns.Audio.playClick();
+        phoneModal.classList.add('hidden');
+        updateLock();
+        if (engine.triggerDailyEvent && !engine.triggerDailyEvent()) {
+          showBanner('🎲 Evento del día', 'Ya resolviste el evento de hoy. ¡Mañana habrá otro!');
+        }
+      });
+    }
+    if (btnHomePlaza) {
+      btnHomePlaza.addEventListener('click', function () {
+        ns.Audio.playDoor();
+        closeHomeModal(false);
+        if (engine.goToPlazaFromHome) engine.goToPlazaFromHome();
+      });
+    }
+    document.getElementById('btn-journal-close').addEventListener('click', function () { ns.Audio.playClick(); journalModal.classList.add('hidden'); updateLock(); });
+    document.getElementById('btn-journal-save').addEventListener('click', function () { ns.Audio.playInteract(); engine.saveGame(false); });
+    document.getElementById('btn-save').addEventListener('click', function () { ns.Audio.playInteract(); engine.saveGame(false); });
+    tabQuests.addEventListener('click', function () { ns.Audio.playClick(); journalTab = 'quests'; renderJournal(engine.getStoryState()); });
+    tabBonds.addEventListener('click', function () { ns.Audio.playClick(); journalTab = 'bonds'; renderJournal(engine.getStoryState()); });
+    if (tabAchievements) {
+      tabAchievements.addEventListener('click', function () { ns.Audio.playClick(); journalTab = 'achievements'; renderJournal(engine.getStoryState()); });
+    }
     document.getElementById('hud-course').addEventListener('click', function () { ns.Audio.playClick(); toggleAcademics(); });
     document.getElementById('btn-academics').addEventListener('click', function () { ns.Audio.playClick(); toggleAcademics(); });
     document.getElementById('btn-academics-close').addEventListener('click', function () { ns.Audio.playClick(); academicsModal.classList.add('hidden'); updateLock(); });
@@ -1039,6 +1638,10 @@ window.UNLaM = window.UNLaM || {};
         }
       },
       onInteract: openDialogue,
+      onChoiceDialogue: openChoiceDialogue,
+      onStoryUpdate: updateStoryUI,
+      onKovacUpdate: updateKovacUI,
+      onStartClass: startClassModal,
       onBanner: showBanner,
       onClockUpdate: updateClockUI,
       onNeedsUpdate: updateNeedsUI,
@@ -1068,6 +1671,17 @@ window.UNLaM = window.UNLaM || {};
         const tag = (e.target && e.target.tagName) || '';
         const typing = tag === 'INPUT' || tag === 'TEXTAREA';
 
+        if (dialogueOpen && dialogueChoicesCb) {
+          const idx = e.key === '1' ? 0 : (e.key === '2' ? 1 : (e.key === '3' ? 2 : -1));
+          if (idx >= 0) {
+            const btns = dialogueChoicesEl.querySelectorAll('button');
+            if (btns[idx] && !btns[idx].disabled) {
+              e.preventDefault();
+              btns[idx].click();
+            }
+          }
+          return true;
+        }
         if (dialogueOpen && (e.code === 'Escape' || e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter')) {
           if (e.repeat) {
             e.preventDefault();
@@ -1079,6 +1693,9 @@ window.UNLaM = window.UNLaM || {};
         }
         if (e.code === 'Escape') {
           if (!examModal.classList.contains('hidden')) return true; // no cancelar examen en curso
+          if (!classModal.classList.contains('hidden')) return true; // no cancelar clase en curso
+          if (!phoneModal.classList.contains('hidden')) { phoneModal.classList.add('hidden'); updateLock(); return true; }
+          if (!journalModal.classList.contains('hidden')) { journalModal.classList.add('hidden'); updateLock(); return true; }
           if (!studyModal.classList.contains('hidden')) { studyModal.classList.add('hidden'); updateLock(); return true; }
           if (!academicsModal.classList.contains('hidden')) { academicsModal.classList.add('hidden'); updateLock(); return true; }
           if (!shopModal.classList.contains('hidden')) { closeShop(); return true; }
@@ -1090,7 +1707,24 @@ window.UNLaM = window.UNLaM || {};
           return false;
         }
         if (typing) return false;
-        if (!examModal.classList.contains('hidden')) return true;
+        if (!examModal.classList.contains('hidden') || !classModal.classList.contains('hidden')) return true;
+
+        if (e.code === 'KeyP' && started && creatorModal.classList.contains('hidden')) {
+          e.preventDefault();
+          togglePhone();
+          return true;
+        }
+        if (e.code === 'KeyQ' && started && creatorModal.classList.contains('hidden') && shopModal.classList.contains('hidden')) {
+          e.preventDefault();
+          toggleJournal();
+          return true;
+        }
+        if (e.code === 'KeyG' && started && creatorModal.classList.contains('hidden')) {
+          e.preventDefault();
+          ns.Audio.playInteract();
+          engine.saveGame(false);
+          return true;
+        }
 
         if (e.code === 'KeyL' && started && creatorModal.classList.contains('hidden') && shopModal.classList.contains('hidden')) {
           e.preventDefault();

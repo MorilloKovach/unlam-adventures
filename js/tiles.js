@@ -768,6 +768,45 @@ window.UNLaM = window.UNLaM || {};
         r(ctx, 6, 8, 20, 16, '#c75c6b');
         r(ctx, 10, 12, 12, 8, '#e8c487');
         break;
+      case PROP.WATER_DISPENSER:
+        // Base dispenser
+        r(ctx, 9, 12, 14, 18, '#dce4ed');
+        r(ctx, 10, 13, 12, 15, '#eef3f8');
+        r(ctx, 11, 20, 10, 6, '#394657');
+        // Canillas roja (caliente) y azul (fría)
+        r(ctx, 12, 16, 3, 3, '#e04f5f');
+        r(ctx, 17, 16, 3, 3, '#3b9eff');
+        r(ctx, 10, 29, 12, 2, '#64748b');
+        // Bidón de agua celeste arriba
+        r(ctx, 10, 2, 12, 10, '#72c5f2');
+        r(ctx, 11, 3, 10, 8, '#9be0ff');
+        r(ctx, 12, 4, 3, 5, '#d6f4ff');
+        r(ctx, 12, 1, 8, 2, '#2d79c7');
+        r(ctx, 10, 10, 12, 2, '#4ba3d9');
+        break;
+      case PROP.NOTICE_BOARD:
+        // Postes y marco de madera
+        r(ctx, 5, 22, 3, 9, '#5e3c23');
+        r(ctx, 24, 22, 3, 9, '#5e3c23');
+        r(ctx, 2, 4, 28, 19, '#4a2e1a');
+        r(ctx, 4, 6, 24, 15, '#b8834a');
+        r(ctx, 5, 7, 22, 13, '#c9945b');
+        // Volantes y avisos de colores
+        r(ctx, 6, 8, 6, 6, '#fffdf5');
+        r(ctx, 7, 10, 4, 1, '#3b5b92');
+        r(ctx, 7, 12, 3, 1, '#3b5b92');
+        r(ctx, 8, 7, 2, 2, '#e04f5f');
+        r(ctx, 14, 8, 5, 7, '#fef08a');
+        r(ctx, 15, 10, 3, 1, '#854d0e');
+        r(ctx, 15, 12, 3, 1, '#854d0e');
+        r(ctx, 16, 7, 2, 2, '#2563eb');
+        r(ctx, 21, 9, 5, 6, '#bbf7d0');
+        r(ctx, 22, 11, 3, 1, '#166534');
+        r(ctx, 22, 13, 3, 1, '#166534');
+        r(ctx, 23, 8, 2, 2, '#f59e0b');
+        r(ctx, 8, 15, 7, 4, '#fecdd3');
+        r(ctx, 10, 14, 2, 2, '#16a34a');
+        break;
       default:
         r(ctx, 8, 8, 16, 16, '#ff00ff');
     }

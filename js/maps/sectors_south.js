@@ -25,6 +25,10 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     H.addProp(map, 7, 9, PROP.TREE, { solid: true });
     H.addProp(map, 15, 9, PROP.TREE, { solid: true });
     H.addProp(map, 13, 14, PROP.PLANT_POT, { solid: true });
+    H.addProp(map, 2, 17, PROP.WATER_DISPENSER, {
+      solid: true,
+      interact: { action: 'water_dispenser', title: 'Dispenser de Agua Caliente', text: 'Recargá tu termo para el mate.' }
+    });
 
     // Aulas norte: 108–119
     const northRooms = [108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119];

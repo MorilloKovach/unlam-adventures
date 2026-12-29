@@ -30,6 +30,10 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       H.addProp(map, p[0], p[1], PROP.STUDY_TABLE, { solid: true, interact: { action: 'study', title: 'Mesa de estudio', text: 'Potenciá tus habilidades para el examen en la Biblioteca.' } });
     });
     H.addProp(map, 10, 11, PROP.RECEPTION, { solid: true, interact: { action: 'study', title: 'Biblioteca Leopoldo Marechal', text: 'Elegí qué materia estudiar para mejorar tu nota.' } });
+    H.addProp(map, 1, 13, PROP.WATER_DISPENSER, {
+      solid: true,
+      interact: { action: 'water_dispenser', title: 'Dispenser de Agua Caliente', text: 'Recargá tu termo para el mate.' }
+    });
 
     // NPCs
     H.addNPC(map, {

@@ -9,7 +9,8 @@ window.UNLaM = window.UNLaM || {};
     { id: 'sandwich', icon: '🥪', name: 'Sándwich de miga', desc: 'Hambre +42 · Energía +8', price: 2500, effects: { hunger: 42, energy: 8 } },
     { id: 'empanadas', icon: '🥟', name: 'Empanadas (x3)', desc: 'Hambre +55 · Energía +10', price: 3200, effects: { hunger: 55, energy: 10 } },
     { id: 'menu', icon: '🍽️', name: 'Menú Universitario', desc: 'Hambre +80 · Energía +20 · Baño -8', price: 4500, effects: { hunger: 80, energy: 20, bladder: -8 } },
-    { id: 'energizante', icon: '⚡', name: 'Energizante', desc: 'Energía +38 · Baño -18', price: 2200, effects: { energy: 38, bladder: -18 } }
+    { id: 'energizante', icon: '⚡', name: 'Energizante', desc: 'Energía +38 · Baño -18', price: 2200, effects: { energy: 38, bladder: -18 } },
+    { id: 'termo_mate', icon: '🧉', name: 'Termo y Mate UNLaM', desc: 'Recargable gratis en dispensers de agua caliente (3 cebadas · Energía +16, Hambre +8)', price: 3800, kind: 'gear' }
   ];
 
   const COPIADO_ITEMS = [
@@ -19,6 +20,15 @@ window.UNLaM = window.UNLaM || {};
     { id: 'apunte_fisica', icon: '📄', name: 'Cuadernillo de Física I', desc: 'Problemas resueltos y fórmulas', price: 2400, kind: 'note' },
     { id: 'guia_parciales', icon: '📄', name: 'Guía de Parciales Resueltos', desc: 'Exámenes de años anteriores', price: 3000, kind: 'note' },
     { id: 'cuaderno', icon: '📓', name: 'Cuaderno UNLaM + Birome', desc: 'Para tomar apuntes en clase', price: 1600, kind: 'supply' }
+  ];
+
+  const KIOSCO_PLAZA_ITEMS = [
+    { id: 'alfajor', icon: '🍫', name: 'Alfajor triple', desc: 'Hambre +22 · Energía +8', price: 900, effects: { hunger: 22, energy: 8 } },
+    { id: 'facturas', icon: '🥐', name: 'Docena media de facturas', desc: 'Hambre +38 · Energía +10', price: 1600, effects: { hunger: 38, energy: 10 } },
+    { id: 'helado', icon: '🍦', name: 'Helado artesanal (2 bochas)', desc: 'Hambre +26 · Energía +24 · Baño -6', price: 2100, effects: { hunger: 26, energy: 24, bladder: -6 } },
+    { id: 'gaseosa', icon: '🥤', name: 'Gaseosa bien fría', desc: 'Energía +18 · Baño -16', price: 1100, effects: { energy: 18, bladder: -16 } },
+    { id: 'cafe_arieta', icon: '☕', name: 'Café al paso de Arieta', desc: 'Energía +24 · Hambre +8 · Baño -12', price: 1000, effects: { energy: 24, hunger: 8, bladder: -12 } },
+    { id: 'termo_mate', icon: '🧉', name: 'Termo y Mate UNLaM', desc: 'Recargable gratis en dispensers de agua caliente (3 cebadas · Energía +16, Hambre +8)', price: 3800, kind: 'gear' }
   ];
 
   const SHOPS = {
@@ -33,6 +43,12 @@ window.UNLaM = window.UNLaM || {};
       title: 'Centro de Copiado El Mástil',
       subtitle: 'Apuntes anillados, cuadernillos y útiles para cursar',
       items: COPIADO_ITEMS
+    },
+    kiosco_plaza: {
+      id: 'kiosco_plaza',
+      title: 'Kiosco & Heladería La Peatonal',
+      subtitle: 'Peatonal Arieta · Plaza de San Justo',
+      items: KIOSCO_PLAZA_ITEMS
     }
   };
 
@@ -50,7 +66,34 @@ window.UNLaM = window.UNLaM || {};
     let energy = o.energy !== undefined ? clampStat(o.energy) : 100;
     let bladder = o.bladder !== undefined ? clampStat(o.bladder) : 100;
     let money = o.money !== undefined ? o.money : 12000;
+    let mateCharges = typeof o.mateCharges === 'number' ? Math.max(0, Math.min(3, Math.floor(o.mateCharges))) : 0;
     const inventory = Array.isArray(o.inventory) ? o.inventory.slice() : [];
+
+    function hasMate() {
+      return inventory.some(function (it) { return it.id === 'termo_mate'; });
+    }
+
+    function refillMate() {
+      if (!hasMate()) {
+        return { ok: false, reason: 'Todavía no tenés Termo y Mate. Compralo en el Buffet.' };
+      }
+      mateCharges = 3;
+      return { ok: true, mateCharges: 3 };
+    }
+
+    function drinkMate() {
+      if (!hasMate()) {
+        return { ok: false, reason: 'No tenés Termo y Mate.' };
+      }
+      if (mateCharges <= 0) {
+        return { ok: false, reason: 'Se acabó el agua caliente. Recargalo en un dispenser del campus o en tu cocina.' };
+      }
+      mateCharges -= 1;
+      energy = clampStat(energy + 16);
+      hunger = clampStat(hunger + 8);
+      bladder = clampStat(bladder - 10);
+      return { ok: true, mateCharges };
+    }
 
     function advance(gameMinutesDelta, flags) {
       if (!gameMinutesDelta || gameMinutesDelta <= 0) return;
@@ -65,16 +108,21 @@ window.UNLaM = window.UNLaM || {};
       bladder = clampStat(bladder - hours * 5.8);
     }
 
-    function buyItem(shopType, itemId) {
+    function buyItem(shopType, itemId, discountFactor) {
       const shop = SHOPS[shopType];
       if (!shop) return { ok: false, reason: 'Local inexistente' };
       const item = shop.items.find(function (it) { return it.id === itemId; });
       if (!item) return { ok: false, reason: 'Producto no encontrado' };
-      if (money < item.price) {
-        return { ok: false, reason: 'No te alcanza el dinero (' + formatMoney(item.price) + ').' };
+      if (item.kind === 'gear' && inventory.some(function (e) { return e.id === item.id; })) {
+        return { ok: false, reason: 'Ya tenés tu Termo y Mate en la mochila.' };
+      }
+      const factor = (discountFactor && discountFactor > 0 && discountFactor < 1) ? discountFactor : 1;
+      const finalPrice = Math.round(item.price * factor);
+      if (money < finalPrice) {
+        return { ok: false, reason: 'No te alcanza el dinero (' + formatMoney(finalPrice) + ').' };
       }
 
-      money -= item.price;
+      money -= finalPrice;
 
       if (item.effects) {
         if (item.effects.hunger) hunger = clampStat(hunger + item.effects.hunger);
@@ -87,9 +135,25 @@ window.UNLaM = window.UNLaM || {};
         } else {
           inventory.push({ id: item.id, name: item.name, icon: item.icon, qty: 1 });
         }
+        if (item.id === 'termo_mate') {
+          mateCharges = 3;
+        }
       }
 
-      return { ok: true, item };
+      return { ok: true, item, paidPrice: finalPrice };
+    }
+
+    function addMoney(amount) {
+      money = Math.max(0, Math.round(money + (amount || 0)));
+      return money;
+    }
+
+    function adjustStats(eff) {
+      if (!eff) return;
+      if (eff.hunger) hunger = clampStat(hunger + eff.hunger);
+      if (eff.energy) energy = clampStat(energy + eff.energy);
+      if (eff.bladder) bladder = clampStat(bladder + eff.bladder);
+      if (eff.money) addMoney(eff.money);
     }
 
     function eatHome() {
@@ -107,13 +171,14 @@ window.UNLaM = window.UNLaM || {};
       bladder = clampStat(bladder - 5);
     }
 
-    function sleepRecovery(newDay) {
+    function sleepRecovery(newDay, extraAllowance) {
       energy = 100;
       hunger = Math.max(35, hunger - 15);
       bladder = Math.max(35, bladder - 20);
       if (newDay) {
-        money += 3500;
-        return 3500;
+        const total = 3500 + (extraAllowance || 0);
+        money += total;
+        return total;
       }
       return 0;
     }
@@ -145,6 +210,8 @@ window.UNLaM = window.UNLaM || {};
         bladder: Math.round(bladder),
         money,
         moneyFormatted: formatMoney(money),
+        hasMate: hasMate(),
+        mateCharges,
         inventory: inventory.map(function (it) { return Object.assign({}, it); }),
         lowHunger: hunger <= 20,
         lowEnergy: energy <= 20,
@@ -152,9 +219,40 @@ window.UNLaM = window.UNLaM || {};
       };
     }
 
+    function serialize() {
+      return {
+        hunger,
+        energy,
+        bladder,
+        money,
+        mateCharges,
+        inventory: inventory.map(function (it) { return Object.assign({}, it); })
+      };
+    }
+
+    function restore(data) {
+      if (!data || typeof data !== 'object') return;
+      if (typeof data.hunger === 'number') hunger = clampStat(data.hunger);
+      if (typeof data.energy === 'number') energy = clampStat(data.energy);
+      if (typeof data.bladder === 'number') bladder = clampStat(data.bladder);
+      if (typeof data.money === 'number') money = Math.max(0, Math.round(data.money));
+      mateCharges = typeof data.mateCharges === 'number' ? Math.max(0, Math.min(3, Math.floor(data.mateCharges))) : 0;
+      inventory.length = 0;
+      if (Array.isArray(data.inventory)) {
+        data.inventory.forEach(function (it) {
+          if (it && it.id) inventory.push({ id: it.id, name: it.name, icon: it.icon, qty: it.qty || 1 });
+        });
+      }
+    }
+
     return {
       advance,
       buyItem,
+      hasMate,
+      refillMate,
+      drinkMate,
+      addMoney,
+      adjustStats,
       eatHome,
       useToilet,
       restHour,
@@ -162,7 +260,9 @@ window.UNLaM = window.UNLaM || {};
       medicalRecovery,
       applyLibraryCost,
       isExhausted,
-      getState
+      getState,
+      serialize,
+      restore
     };
   }
 
