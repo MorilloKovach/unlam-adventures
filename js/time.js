@@ -13,6 +13,19 @@ window.UNLaM = window.UNLaM || {};
   const CURFEW = 23 * 60;         // 23:00
   const WAKE_MINUTES = 5 * 60;    // 05:00
 
+  const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const WEEKDAYS_FULL = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+  function getWeekday(day) {
+    const idx = Math.max(0, (Math.floor(day || 1) - 1) % 7);
+    return {
+      idx,
+      short: WEEKDAYS[idx],
+      full: WEEKDAYS_FULL[idx],
+      isWeekend: idx >= 5
+    };
+  }
+
   const WEATHERS = [
     { id: 'sunny', label: 'Soleado', icon: '☀️' },
     { id: 'cloudy', label: 'Nublado', icon: '⛅' },
@@ -214,8 +227,11 @@ window.UNLaM = window.UNLaM || {};
 
     function getState() {
       const phase = getPhase(minutes);
+      const weekday = getWeekday(day);
       return {
         day,
+        weekday,
+        isWeekend: weekday.isWeekend,
         minutes,
         formatted: formatTime(minutes),
         phase,
@@ -269,6 +285,8 @@ window.UNLaM = window.UNLaM || {};
     CURFEW_WARN,
     CURFEW,
     WEATHERS,
+    WEEKDAYS,
+    getWeekday,
     formatTime,
     getPhase,
     isMorningRush,

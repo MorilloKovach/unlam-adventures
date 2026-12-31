@@ -19,7 +19,132 @@ window.UNLaM = window.UNLaM || {};
     const kovac = ns.KovacApp ? ns.KovacApp.createKovacApp() : null;
     let currentRoomSpec = null;
     let dailyEventTimer = null;
-    let liucaSeq = null; // { phase: 'six_seven'|'notice'|'approach'|'dialogue', timer, liuca, girl, roomTitle }
+    let gameOverTriggered = false;
+    let photoFlashAlpha = 0;
+    let liucaSeq = null;
+    let guestLeaveSeq = null; // { npc, goalX, goalY, onComplete }
+    const floatingEmotes = [];
+
+    function startGuestDeparture(npc, goodbyeText, doorX, doorY, onDone) {
+      if (!npc || guestLeaveSeq) return;
+      npc.sitting = false;
+      npc.proximityText = goodbyeText || '¡Chau! La pasé genial, nos vemos 👋';
+      npc.proximityRadius = 14;
+      npc.interactionKind = null;
+      guestLeaveSeq = {
+        npc,
+        goalX: doorX * TILE,
+        goalY: doorY * TILE,
+        onComplete: onDone || null
+      };
+    }
+
+    function checkMoneyAndLoveMilestones() {
+      if (needs && needs.getState().money >= 25000) {
+        grantAchievement('millionaire_student');
+      }
+      if (story) {
+        const st = getStorySnapshot();
+        if (st && st.companions && st.companions.some(function (c) { return (c.romance || 0) >= 80; })) {
+          grantAchievement('true_love');
+        }
+      }
+    }
+
+    const SOCIAL_APPEARANCES = {
+      miziano: { gender: 'male', config: { hairStyle: 'short', hairColor: 'dkbrown', glasses: 'rect', topStyle: 'hoodie', topColor: 'charcoal', backpack: true } },
+      mica: { gender: 'female', config: { hairStyle: 'bangs', hairColor: 'brown', topStyle: 'unlam_jacket', topColor: 'unlam', backpack: true } },
+      nahu: { gender: 'male', config: { hairStyle: 'curly', hairColor: 'black', topStyle: 'tshirt', topColor: 'navy', backpack: true } },
+      lucia: { gender: 'female', config: { hairStyle: 'wavy', hairColor: 'red', topStyle: 'tshirt', topColor: 'coral', bottomStyle: 'jeans' } },
+      kovac: { gender: 'male', config: { hairStyle: 'curly', hairColor: 'black', glasses: 'rect', topStyle: 'hoodie', topColor: 'unlam', bottomStyle: 'jeans' } },
+      brenda: { gender: 'female', config: { hairStyle: 'wavy', hairColor: 'red', topStyle: 'shirt', topColor: 'mustard', bottomStyle: 'jeans' } },
+      gabo: { gender: 'male', config: { hairStyle: 'short', hairColor: 'dkbrown', glasses: 'round', topStyle: 'shirt', topColor: 'navy', bottomStyle: 'jeans' } }
+    };
+
+    function spawnEmote(x, y, text) {
+      floatingEmotes.push({ x, y, text, timer: 1.4 });
+    }
+
+    function makeDynamicSocialNPC(compId, x, y, opts) {
+      const def = story && story.getCompanionDef ? story.getCompanionDef(compId) : null;
+      const app = SOCIAL_APPEARANCES[compId] || SOCIAL_APPEARANCES.miziano;
+      const o = opts || {};
+      const baseCfg = ns.Character && ns.Character.defaultCharacter ? ns.Character.defaultCharacter(app.gender) : {};
+      const cfg = Object.assign({}, baseCfg, app.config);
+      return {
+        isDynamicSocial: true,
+        storyId: compId,
+        kovacId: compId,
+        x, y,
+        px: x * TILE,
+        py: y * TILE,
+        dir: o.dir !== undefined ? o.dir : DIR.DOWN,
+        idleDir: o.dir !== undefined ? o.dir : DIR.DOWN,
+        name: def ? def.name : compId,
+        role: 'student',
+        activity: o.activity || '💬 Visitando',
+        proximityRadius: o.proximityRadius || 4,
+        proximityText: o.proximityText || null,
+        chatter: o.chatter || null,
+        interactionKind: o.interactionKind || null,
+        dialog: o.dialog || '¡Qué buen plan!',
+        config: cfg,
+        sheet: ns.Character.buildCharacterSheet(cfg),
+        frame: 0,
+        bubbleTimer: 0,
+        bubbleIdx: 0
+      };
+    }
+
+    function planHangout(kind, compId) {
+      if (!story || !clock) return false;
+      const day = clock.getDay();
+      const targetId = compId || 'miziano';
+      const def = story.getCompanionDef ? story.getCompanionDef(targetId) : null;
+      if (!def) return false;
+      returnStack.length = 0;
+      if (kind === 'friend_house') {
+        story.setFriendHouseHost(targetId);
+        transitionTo('casa_amigo', { x: 7, y: 8, dir: DIR.UP });
+        return true;
+      }
+      if (kind === 'home_guest') {
+        story.setHomeGuest(targetId, day);
+        transitionTo('departamento', { x: 7, y: 8, dir: DIR.UP });
+        return true;
+      }
+      if (kind === 'biblioteca') {
+        story.scheduleMeetup('biblioteca', targetId, day);
+        transitionTo('biblioteca', { x: 10, y: 13, dir: DIR.UP });
+        return true;
+      }
+      if (kind === 'plaza') {
+        story.scheduleMeetup('plaza', targetId, day);
+        transitionTo('plaza_san_justo', { x: 17, y: 15, dir: DIR.LEFT });
+        return true;
+      }
+      if (kind === 'bar') {
+        story.scheduleMeetup('bar', targetId, day);
+        transitionTo('bar_san_justo', { x: 8, y: 10, dir: DIR.UP });
+        return true;
+      }
+      if (kind === 'arcade') {
+        story.scheduleMeetup('arcade', targetId, day);
+        transitionTo('arcade_san_justo', { x: 9, y: 11, dir: DIR.UP });
+        return true;
+      }
+      if (kind === 'shopping') {
+        story.scheduleMeetup('shopping', targetId, day);
+        transitionTo('shopping_san_justo', { x: 10, y: 12, dir: DIR.UP });
+        return true;
+      }
+      if (kind === 'parque') {
+        story.scheduleMeetup('parque', targetId, day);
+        transitionTo('parque_san_justo', { x: 11, y: 13, dir: DIR.UP });
+        return true;
+      }
+      return false;
+    } // { phase: 'six_seven'|'notice'|'approach'|'dialogue', timer, liuca, girl, roomTitle }
     if (story && ns.World && ns.World.pickRandomLiucaRoomId) {
       story.initLiucaRoom(ns.World.pickRandomLiucaRoomId(), false);
     }
@@ -75,10 +200,28 @@ window.UNLaM = window.UNLaM || {};
     let lastTime = 0;
     let activeInteract = null;
 
+    function clearAllInputs() {
+      Object.keys(keys).forEach(function (k) { keys[k] = false; });
+      touchInput.up = false;
+      touchInput.down = false;
+      touchInput.left = false;
+      touchInput.right = false;
+      touchInput.run = false;
+    }
+
+    function getViewportSize() {
+      const vv = window.visualViewport;
+      return {
+        w: Math.round(vv ? vv.width : window.innerWidth),
+        h: Math.round(vv ? vv.height : window.innerHeight)
+      };
+    }
+
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = window.innerWidth;
-      const h = window.innerHeight;
+      const vp = getViewportSize();
+      const w = vp.w;
+      const h = vp.h;
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       canvas.style.width = w + 'px';
@@ -112,6 +255,132 @@ window.UNLaM = window.UNLaM || {};
       const o = opts || {};
       const next = ns.World.getScene(sceneId, o.roomSpec);
       if (!next) return;
+      guestLeaveSeq = null;
+      next.npcs = (next.npcs || []).filter(function (n) { return !n.isDynamicSocial; });
+      if (story && clock) {
+        const curDay = clock.getDay();
+        if (next.id === 'departamento') {
+          const guest = story.getHomeGuest(curDay);
+          if (guest) {
+            next.npcs.push(makeDynamicSocialNPC(guest.id, 8, 6, {
+              dir: DIR.LEFT,
+              activity: '🏠 De visita',
+              interactionKind: 'home_guest',
+              proximityText: '¡Qué lindo tu depto!',
+              dialog: '¡Gracias por invitarme a tu depto! ¿Qué hacemos?'
+            }));
+          }
+          if (story.hasPet && story.hasPet()) {
+            next.npcs.push({
+              isDynamicSocial: true,
+              x: 4, y: 6, px: 4 * TILE, py: 6 * TILE,
+              dir: DIR.DOWN,
+              name: 'Michi (Tu Gatito)',
+              role: 'pet',
+              spriteKind: 'cat',
+              interactionKind: 'pet_home_cat',
+              activity: '🧡 En casa',
+              proximityRadius: 3.5,
+              proximityText: 'Miau~ *prrrr*',
+              chatter: ['Miau~', '*prrrr*'],
+              frame: 0,
+              bubbleTimer: 0,
+              bubbleIdx: 0,
+              dialog: 'Miau~ Michi ronronea feliz en tu departamento.'
+            });
+          }
+        } else if (next.id === 'estacion_san_justo') {
+          if (story.hasPet && story.hasPet()) {
+            next.npcs = next.npcs.filter(function (n) { return n.spriteKind !== 'cat'; });
+          }
+        } else if (next.id === 'casa_amigo') {
+          const host = story.getFriendHouseHost();
+          if (host) {
+            next.npcs.push(makeDynamicSocialNPC(host.id, 6, 6, {
+              dir: DIR.DOWN,
+              activity: '📚 Estudiando juntos',
+              interactionKind: 'friend_house_host',
+              proximityText: '¡Ponete cómodo/a, arranquemos!',
+              dialog: '¡Bienvenido/a a casa! Vamos a meterle a la mesa de estudio.'
+            }));
+          }
+        } else if (next.id === 'biblioteca') {
+          const meetup = story.getActiveMeetup(curDay);
+          if (meetup && meetup.kind === 'biblioteca') {
+            next.npcs.push(makeDynamicSocialNPC(meetup.companionId, 12, 10, {
+              dir: DIR.UP,
+              activity: '📚 Juntada!',
+              interactionKind: 'meetup_biblioteca',
+              proximityText: '¡Llegaste a la juntada de Biblioteca!',
+              dialog: '¡Qué bien que pudiste venir a la juntada!'
+            }));
+            const buddyId = meetup.companionId === 'mica' ? 'miziano' : 'mica';
+            next.npcs.push(makeDynamicSocialNPC(buddyId, 13, 10, {
+              dir: DIR.UP,
+              activity: '📚 Juntada!',
+              interactionKind: 'meetup_biblioteca',
+              dialog: '¡Ya abrimos todos los apuntes para repasar en grupo!'
+            }));
+          }
+        } else if (next.id === 'plaza_san_justo') {
+          const meetup = story.getActiveMeetup(curDay);
+          if (meetup && meetup.kind === 'plaza') {
+            next.npcs.push(makeDynamicSocialNPC(meetup.companionId, 15, 14, {
+              dir: DIR.RIGHT,
+              activity: '🌳 Salida Plaza!',
+              interactionKind: 'meetup_plaza',
+              proximityText: '¡Qué lindo plan venir a la Plaza!',
+              dialog: '¡Qué bueno cortar un rato en Plaza San Martín!'
+            }));
+          }
+        } else if (next.id === 'bar_san_justo') {
+          const meetup = story.getActiveMeetup(curDay);
+          if (meetup && meetup.kind === 'bar' && !meetup.done) {
+            const barGuest = makeDynamicSocialNPC(meetup.companionId, 10, 7, {
+              dir: DIR.UP,
+              activity: '🍕 ¡Cita!',
+              interactionKind: 'meetup_bar',
+              proximityText: '¡Qué pinta tiene la pizza acá!',
+              dialog: '¡Qué buen lugar elegiste para comer pizza!'
+            });
+            barGuest.sitting = true;
+            next.npcs.push(barGuest);
+          }
+        } else if (next.id === 'arcade_san_justo') {
+          const meetup = story.getActiveMeetup(curDay);
+          if (meetup && meetup.kind === 'arcade' && !meetup.done) {
+            next.npcs.push(makeDynamicSocialNPC(meetup.companionId, 11, 8, {
+              dir: DIR.LEFT,
+              activity: '🕹️ ¡Salida Arcade!',
+              interactionKind: 'meetup_arcade',
+              proximityText: '¡Qué buena idea venir al Arcade San Justo!',
+              dialog: '¡Vamos a romperla en Caza-Bugs y Trivia!'
+            }));
+          }
+        } else if (next.id === 'shopping_san_justo') {
+          const meetup = story.getActiveMeetup(curDay);
+          if (meetup && meetup.kind === 'shopping' && !meetup.done) {
+            next.npcs.push(makeDynamicSocialNPC(meetup.companionId, 8, 9, {
+              dir: DIR.RIGHT,
+              activity: '🛍️ ¡Cita Shopping!',
+              interactionKind: 'meetup_shopping',
+              proximityText: '¡Qué lindo venir al Shopping juntos!',
+              dialog: '¿Vemos el estreno del Cine o damos una vuelta por el Patio?'
+            }));
+          }
+        } else if (next.id === 'parque_san_justo') {
+          const meetup = story.getActiveMeetup(curDay);
+          if (meetup && meetup.kind === 'parque' && !meetup.done) {
+            next.npcs.push(makeDynamicSocialNPC(meetup.companionId, 8, 8, {
+              dir: DIR.RIGHT,
+              activity: '🌳 ¡Picnic Parque!',
+              interactionKind: 'meetup_parque',
+              proximityText: '¡Qué lindo día para picnic en el Parque!',
+              dialog: '¡Traje mates y ganas de ver el freestyle!'
+            }));
+          }
+        }
+      }
       ensureNPCSheets(next);
       currentScene = next;
       currentRoomSpec = (sceneId === 'dynamic_room' && o.roomSpec) ? Object.assign({}, o.roomSpec) : null;
@@ -124,8 +393,14 @@ window.UNLaM = window.UNLaM || {};
       player.y = sy * TILE;
       player.dir = sdir;
       player.frame = 0;
+      player.moving = false;
       ignorePortalTile = { tx: sx, ty: sy };
-      portalCooldown = 0.25;
+      portalCooldown = next.id === 'departamento' ? 0.5 : 0.3;
+      clearAllInputs();
+      if (dailyEventTimer) {
+        clearTimeout(dailyEventTimer);
+        dailyEventTimer = null;
+      }
       if (next.id !== 'campus_exterior') {
         rushNPCs = [];
       }
@@ -179,19 +454,48 @@ window.UNLaM = window.UNLaM || {};
         grantAchievement('plaza_visit');
         syncQuestsAndNotify();
       }
-      if ((next.id === 'campus_exterior' || next.id === 'plaza_san_justo') && clock && story && !story.isDailyEventDone(clock.getDay())) {
-        if (dailyEventTimer) clearTimeout(dailyEventTimer);
-        dailyEventTimer = setTimeout(function () {
-          dailyEventTimer = null;
-          if (!inputLocked && !transition && !commuteSeq && !passOutSeq && !guardSeq) {
-            triggerDailyEvent();
-          }
-        }, 650);
+      if (next.id === 'shopping_san_justo' && story) {
+        story.recordAction('visited_shopping', 1);
+        syncQuestsAndNotify();
+      }
+      if (next.id === 'estacion_san_justo' && story) {
+        story.recordAction('visited_estacion', 1);
+        triggerDailyChallenge('dc_explore');
+        syncQuestsAndNotify();
+      }
+      if (next.id === 'parque_san_justo' && story) {
+        triggerDailyChallenge('dc_explore');
+      }
+      if (next.id === 'plaza_san_justo' || next.id === 'bar_san_justo' || next.id === 'arcade_san_justo' || next.id === 'shopping_san_justo') {
+        triggerDailyChallenge('dc_explore');
+      }
+      if ((next.id === 'campus_exterior' || next.id === 'plaza_san_justo' || next.id === 'bar_san_justo' || next.id === 'arcade_san_justo' || next.id === 'shopping_san_justo' || next.id === 'estacion_san_justo' || next.id === 'parque_san_justo') && clock && story) {
+        const curDay = clock.getDay();
+        const curZone = ns.Story.getSceneZone ? ns.Story.getSceneZone(next.id) : null;
+        const hasPendingChapter = !!(story.getNextPendingChapter && story.getNextPendingChapter(curDay, curZone));
+        const dailyInfo = story.getDailyEvent ? story.getDailyEvent(curDay, curZone) : null;
+        const hasPendingDaily = !!(dailyInfo && !dailyInfo.done && dailyInfo.event);
+        if (hasPendingChapter || hasPendingDaily) {
+          if (dailyEventTimer) clearTimeout(dailyEventTimer);
+          dailyEventTimer = setTimeout(function () {
+            dailyEventTimer = null;
+            if (!gameOverTriggered && !inputLocked && !transition && !commuteSeq && !passOutSeq && !guardSeq) {
+              if (!triggerNextChapter()) {
+                triggerDailyEvent();
+              }
+            }
+          }, 650);
+        }
       }
     }
 
     function transitionTo(sceneId, opts) {
       if (transition) return;
+      if (dailyEventTimer) {
+        clearTimeout(dailyEventTimer);
+        dailyEventTimer = null;
+      }
+      clearAllInputs();
       ns.Audio.playDoor();
       transition = {
         phase: 'out',
@@ -321,6 +625,11 @@ window.UNLaM = window.UNLaM || {};
       }
 
       if (portal.isApartmentExit) {
+        clearAllInputs();
+        player.moving = false;
+        player.frame = 0;
+        ignorePortalTile = { tx: tp.tx, ty: tp.ty };
+        portalCooldown = 0.45;
         if (cb.onApartmentDoor && clock) {
           cb.onApartmentDoor(clock.getState());
         } else {
@@ -429,9 +738,35 @@ window.UNLaM = window.UNLaM || {};
                 bestNpc.interactionKind === 'tutor_gabo' ? 'Repasar ejercicios · Gabo' :
                 bestNpc.interactionKind === 'santi_music' ? 'Escuchar guitarra · Santi' :
                 bestNpc.interactionKind === 'rolo_chess' ? 'Ajedrez · Rolo' :
-                bestNpc.storyId ? 'Historia · ' + bestNpc.name :
+                bestNpc.interactionKind === 'home_guest' ? '🏠 Pasar el rato con ' + bestNpc.name :
+                bestNpc.interactionKind === 'friend_house_host' ? '📚 Estudiar con ' + bestNpc.name :
+                bestNpc.interactionKind === 'meetup_biblioteca' ? '📚 Arrancar juntada en Biblioteca' :
+                bestNpc.interactionKind === 'meetup_plaza' ? '🌳 Disfrutar la Plaza juntos' :
+                bestNpc.interactionKind === 'meetup_bar' ? '🍕 Compartir pizza juntos' :
+                bestNpc.interactionKind === 'meetup_arcade' ? '🕹️ Jugar en el Arcade juntos' :
+                bestNpc.interactionKind === 'meetup_shopping' ? '🛍️ Disfrutar el Shopping juntos' :
+                bestNpc.interactionKind === 'bar_tano' ? '🍕 Pizza / Turno laboral · Tano' :
+                bestNpc.interactionKind === 'arcade_reflex' ? '🕹️ Jugar Caza-Bugs DIIT' :
+                bestNpc.interactionKind === 'arcade_trivia' ? '🧠 Jugar Trivia UNLaM' :
+                bestNpc.interactionKind === 'arcade_memory' ? '🃏 Jugar Memotest de Fórmulas' :
+                bestNpc.interactionKind === 'arcade_rhythm' ? '🎵 Jugar Ritmo en el Andén' :
+                bestNpc.interactionKind === 'arcade_truco' ? '🃏 Jugar Truco Argentino' :
+                bestNpc.interactionKind === 'freestyle_battle' ? '🎤 Batalla de Freestyle' :
+                bestNpc.interactionKind === 'bank_atm' ? '🏦 Banco UNLaM · Plazo Fijo +8%' :
+                bestNpc.interactionKind === 'meetup_parque' ? '🌳 Picnic en el Parque' :
+                bestNpc.interactionKind === 'adopt_pet' ? '🐱 Adoptar a Michi' :
+                bestNpc.interactionKind === 'pet_home_cat' ? '🧡 Mimar a Michi' :
+                bestNpc.interactionKind === 'club_office' ? '🏅 Clubes UNLaM · Prof. Laura' :
+                bestNpc.interactionKind === 'shopping_cinema' ? '🎬 Ver estreno · Cine San Justo' :
+                bestNpc.interactionKind === 'shopping_wheel' ? '🎡 Girar Ruleta gratis' :
+                bestNpc.storyId ? 'Social · ' + bestNpc.name :
                 bestNpc.action === 'shop' ? 'Comprar · ' + bestNpc.name :
                 bestNpc.action === 'study' ? 'Estudiar en Biblioteca' :
+                bestNpc.action === 'workout' ? 'Entrenar (Buff En Forma)' :
+                bestNpc.action === 'radio_gig' ? 'Columna en vivo · FM 89.1' :
+                bestNpc.action === 'polo_gig' ? 'Desafío Dev · Polo Tec.' :
+                bestNpc.action === 'theater_show' ? 'Función / Extra · Teatro' :
+                bestNpc.action === 'americas_talk' ? 'Charla abierta · Américas' :
                 'Hablar con ' + bestNpc.name,
           npc: bestNpc,
           action: isProfHere ? 'attend_class' : (bestNpc.action || null),
@@ -453,6 +788,9 @@ window.UNLaM = window.UNLaM || {};
         for (let p = 0; p < currentScene.props.length; p++) {
           const prop = currentScene.props[p];
           if (prop.x === tx && prop.y === ty && prop.interact) {
+            if (prop.kind === ns.PROP.COLLECTIBLE_PIN && story && prop.interact.pinId && story.hasPin(prop.interact.pinId)) {
+              continue;
+            }
             const isClassBoard = inAssignedRoom && (
               prop.kind === ns.PROP.CHALKBOARD_L ||
               prop.kind === ns.PROP.CHALKBOARD_R ||
@@ -470,14 +808,66 @@ window.UNLaM = window.UNLaM || {};
                     prop.interact.action === 'water_dispenser' ? 'Recargar termo' :
                     prop.interact.action === 'notice_board' ? 'Leer cartelera' :
                     prop.interact.action === 'sit_desk' ? 'Sentarse a tomar apuntes' :
+                    prop.interact.action === 'collect_pin' ? 'Agarrar Pin UNLaM' :
+                    prop.interact.action === 'workout' ? 'Entrenar (Buff En Forma)' :
+                    prop.interact.action === 'radio_gig' ? 'Columna en vivo · FM 89.1' :
+                    prop.interact.action === 'polo_gig' ? 'Desafío Dev · Polo Tec.' :
+                    prop.interact.action === 'minigame_hoops' ? '🏀 Jugar Tiros Libres' :
+                    prop.interact.action === 'minigame_penalty' ? '⚽ Patear Penales' :
+                    prop.interact.action === 'minigame_arcade' ? '🕹️ Jugar Caza-Bugs DIIT' :
+                    prop.interact.action === 'minigame_trivia' ? '🧠 Jugar Trivia UNLaM' :
+                    prop.interact.action === 'minigame_truco' ? '🃏 Mesa de Truco Argentino' :
+                    prop.interact.action === 'freestyle_battle' ? '🎤 Batalla de Freestyle' :
+                    prop.interact.action === 'shopping_cinema' ? '🎬 Cine San Justo' :
+                    prop.interact.action === 'shopping_wheel' ? '🎡 Ruleta del Shopping' :
+                    prop.interact.action === 'theater_show' ? '🎭 Teatro Universidad' :
+                    prop.interact.action === 'americas_talk' ? '🎤 Charla abierta' :
+                    prop.interact.action === 'home_pc' ? '💻 Tu PC · Estudiar / Bazar' :
+                    prop.interact.action === 'friend_house_study' ? '📚 Estudiar en grupo' :
+                    prop.interact.action === 'friend_house_snack' ? '🥪 Picar algo gratis' :
                     'Ver ' + prop.interact.title,
               action: isClassBoard ? 'attend_class' : (prop.interact.action || null),
-              shop: prop.interact.shop || null
+              shop: prop.interact.shop || null,
+              pinId: prop.interact.pinId || null,
+              workoutKind: prop.interact.workoutKind || null
             };
           }
         }
       }
       return null;
+    }
+
+    function getRunSummary() {
+      const acSt = academics ? academics.getState() : null;
+      const stSt = getStorySnapshot();
+      const grades = (acSt && acSt.grades) || {};
+      return {
+        day: clock ? clock.getDay() : 1,
+        passedCount: Object.keys(grades).length,
+        totalSubjects: acSt ? acSt.subjects.length : 3,
+        grades,
+        achievementsCount: stSt ? (stSt.unlockedCount || 0) : 0,
+        achievementsTotal: stSt && stSt.achievements ? stSt.achievements.length : 32,
+        chaptersDone: stSt ? (stSt.chaptersDoneCount || 0) : 0,
+        chaptersTotal: stSt ? (stSt.chaptersTotal || 10) : 10,
+        money: needs ? needs.getState().money : 0
+      };
+    }
+
+    function triggerGameOver(goInfo) {
+      if (gameOverTriggered) return;
+      gameOverTriggered = true;
+      inputLocked = true;
+      keys.clear();
+      if (dailyEventTimer) {
+        clearTimeout(dailyEventTimer);
+        dailyEventTimer = null;
+      }
+      if (ns.Audio && ns.Audio.playGameOver) ns.Audio.playGameOver();
+      if (ns.Save) ns.Save.clear();
+      if (cb.onGameOver) {
+        cb.onGameOver(goInfo || (academics && academics.getState().gameOver) || { reason: 'absences', subject: { name: 'Ingreso' }, absences: 5, maxAbsences: 4 }, getRunSummary());
+      }
     }
 
     function syncAcademicsAndNotify() {
@@ -486,10 +876,8 @@ window.UNLaM = window.UNLaM || {};
       if (events && events.length > 0) {
         if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
         const last = events[events.length - 1];
-        if (last.disqualified) {
-          if (cb.onBanner) {
-            cb.onBanner('⛔ Inhabilitado · ' + last.subject.name, 'Superaste las 4 faltas (' + last.absences + '/4). Abrí tu Libreta [L] para recursar.');
-          }
+        if (last.gameOver || last.disqualified || (academics.isGameOver && academics.isGameOver())) {
+          triggerGameOver(last.gameOverInfo || academics.getState().gameOver);
         } else if (cb.onBanner) {
           cb.onBanner('⚠ Falta registrada · ' + last.subject.name, 'Faltas: ' + last.absences + '/' + last.maxAbsences + ' · Próxima clase: Día ' + academics.getState().nextClassDay + ' (08:00–12:00)');
         }
@@ -497,7 +885,11 @@ window.UNLaM = window.UNLaM || {};
     }
 
     function getStoryContext() {
+      const scId = currentScene ? currentScene.id : 'departamento';
       return {
+        day: clock ? clock.getDay() : 1,
+        sceneId: scId,
+        sceneZone: (ns.Story && ns.Story.getSceneZone) ? ns.Story.getSceneZone(scId) : 'campus',
         academics: academics ? academics.getState() : null,
         needs: needs ? needs.getState() : null
       };
@@ -536,6 +928,7 @@ window.UNLaM = window.UNLaM || {};
         warnedLow.energy = needs.getState().lowEnergy;
         warnedLow.bladder = needs.getState().lowBladder;
         if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        checkMoneyAndLoveMilestones();
       }
       if (clock && eff.minutes) {
         clock.addMinutes(eff.minutes);
@@ -555,11 +948,87 @@ window.UNLaM = window.UNLaM || {};
       }
     }
 
+    function triggerDailyChallenge(type) {
+      if (!story || !clock || !story.completeDailyChallenge) return;
+      const res = story.completeDailyChallenge(type, clock.getDay());
+      if (!res) return;
+      const total = res.reward + res.bonusAll;
+      if (needs) {
+        needs.addMoney(total);
+        if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+      }
+      awardXP(15);
+      if (res.allThreeNow) grantAchievement('daily_hat_trick');
+      if (cb.onBanner) {
+        cb.onBanner(
+          res.allThreeNow ? '🎯 ¡HAT-TRICK DIARIO (3/3)!' : ('🎯 Desafío cumplido (' + res.doneCount + '/3)'),
+          res.completed.icon + ' ' + res.completed.label + ' · +$' + total
+        );
+      }
+      if (cb.onStoryUpdate) cb.onStoryUpdate(getStorySnapshot());
+    }
+
+    function awardXP(amount) {
+      if (!story || !story.addXP) return;
+      const res = story.addXP(amount);
+      if (res && res.leveledUp) {
+        const bonus = 1500 * res.levelsGained;
+        if (needs) {
+          needs.addMoney(bonus);
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        }
+        if (ns.Audio && ns.Audio.playAchievement) ns.Audio.playAchievement();
+        if (cb.onBanner) {
+          cb.onBanner('⭐ ¡Subiste a Nivel ' + res.level + '!', res.title + ' · Beca +$' + bonus);
+        }
+        if (res.level >= 5) grantAchievement('unlam_legend');
+      }
+    }
+
+    function triggerNextChapter() {
+      if (!story || !clock || !cb.onChoiceDialogue || !story.getNextPendingChapter) return false;
+      const d = clock.getDay();
+      const zone = (ns.Story && ns.Story.getSceneZone && currentScene) ? ns.Story.getSceneZone(currentScene.id) : null;
+      const ch = story.getNextPendingChapter(d, zone);
+      if (!ch) return false;
+      const curMoney = needs ? needs.getState().money : 0;
+      const totalCh = (ns.Story && ns.Story.STORY_CHAPTERS) ? ns.Story.STORY_CHAPTERS.length : 15;
+      ns.Audio.playInteract();
+      cb.onChoiceDialogue({
+        speaker: ch.icon + ' Cap. ' + ch.num + '/' + totalCh + ' · ' + ch.title + ' (' + ch.speaker + ')',
+        text: ch.text,
+        choices: ch.choices.map(function (c, idx) {
+          return {
+            idx,
+            label: c.label,
+            locked: !!(c.requiresMoney && curMoney < c.requiresMoney)
+          };
+        })
+      }, function (choiceIdx) {
+        const res = story.resolveChapter(ch.id, choiceIdx);
+        if (!res) return;
+        applyEffectBundle(res.effects);
+        if (res.kovacPost && kovac) {
+          kovac.addSystemPost(res.kovacPost.authorId, res.kovacPost.text, d);
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+        }
+        if (res.chaptersCompletedCount >= 5) grantAchievement('story_master');
+        awardXP(35);
+        syncQuestsAndNotify();
+        saveGame(true);
+        if (cb.onInteract) {
+          cb.onInteract(ch.icon + ' Cap. ' + ch.num + ' · ' + ch.title, res.reply);
+        }
+      });
+      return true;
+    }
+
     function triggerDailyEvent() {
       if (!story || !clock || !cb.onChoiceDialogue) return false;
       const d = clock.getDay();
-      const info = story.getDailyEvent(d);
-      if (!info || info.done) return false;
+      const zone = (ns.Story && ns.Story.getSceneZone && currentScene) ? ns.Story.getSceneZone(currentScene.id) : null;
+      const info = story.getDailyEvent(d, zone);
+      if (!info || info.done || !info.event) return false;
       const ev = info.event;
       ns.Audio.playInteract();
       cb.onChoiceDialogue({
@@ -569,10 +1038,11 @@ window.UNLaM = window.UNLaM || {};
           return { idx, label: ch.label, locked: false };
         })
       }, function (choiceIdx) {
-        const res = story.resolveDailyEvent(d, choiceIdx);
+        const res = story.resolveDailyEvent(d, choiceIdx, zone);
         if (!res) return;
         applyEffectBundle(res.effects);
         if (res.dailyEventsCount >= 3) grantAchievement('daily_survivor');
+        awardXP(15);
         syncQuestsAndNotify();
         saveGame(true);
         if (cb.onInteract) {
@@ -655,10 +1125,12 @@ window.UNLaM = window.UNLaM || {};
       if (kovac && data.kovac) kovac.restore(data.kovac);
       warnedCurfewDay = -1;
       warnedLow = { hunger: false, energy: false, bladder: false };
+      gameOverTriggered = false;
       guardSeq = null;
       passOutSeq = null;
       commuteSeq = null;
       liucaSeq = null;
+      guestLeaveSeq = null;
       returnStack.length = 0;
       if (data.scene && Array.isArray(data.scene.returnStack)) {
         data.scene.returnStack.forEach(function (r) { returnStack.push(r); });
@@ -671,6 +1143,9 @@ window.UNLaM = window.UNLaM || {};
         dir: sc.dir
       });
       if (cb.onStoryUpdate) cb.onStoryUpdate(getStorySnapshot());
+      if (academics && academics.isGameOver && academics.isGameOver()) {
+        triggerGameOver(academics.getState().gameOver);
+      }
       return true;
     }
 
@@ -688,7 +1163,9 @@ window.UNLaM = window.UNLaM || {};
           lastAttendedDay: null,
           absences: 0,
           examDay: null,
+          gameOver: null,
           librarySessions: { matematica: 0, geometria: 0, seminario: 0 },
+          classNotesScore: { matematica: 0, geometria: 0, seminario: 0 },
           grades: {}
         });
       }
@@ -705,10 +1182,13 @@ window.UNLaM = window.UNLaM || {};
       }
       warnedCurfewDay = -1;
       warnedLow = { hunger: false, energy: false, bladder: false };
+      gameOverTriggered = false;
+      inputLocked = false;
       guardSeq = null;
       passOutSeq = null;
       commuteSeq = null;
       liucaSeq = null;
+      guestLeaveSeq = null;
       returnStack.length = 0;
       loadScene('departamento', { x: 7, y: 8, dir: DIR.UP });
       if (cb.onStoryUpdate) cb.onStoryUpdate(getStorySnapshot());
@@ -721,13 +1201,8 @@ window.UNLaM = window.UNLaM || {};
       const day = clock.getDay();
       const min = clock.getMinutes();
 
-      if (acState.stage === 'disqualified') {
-        if (cb.onInteract) {
-          cb.onInteract(
-            '⛔ Inhabilitado para rendir',
-            'Faltaste más de 4 veces a ' + acState.currentSubject.name + ' (' + acState.absences + '/' + acState.maxAbsences + '). Abrí tu Libreta [L] para recursar la materia.'
-          );
-        }
+      if (acState.stage === 'game_over' || acState.stage === 'disqualified') {
+        triggerGameOver(acState.gameOver);
         return;
       }
 
@@ -740,7 +1215,7 @@ window.UNLaM = window.UNLaM || {};
             }
           } else if (access.reason === 'not_class_day') {
             if (cb.onInteract) {
-              cb.onInteract('Hoy no hay cursada', 'La próxima clase de ' + access.subject.name + ' es el Día ' + access.nextClassDay + ' de 08:00 a 12:00 (se cursa cada 3 días). ¡Aprovechá para ir a la Biblioteca!');
+              cb.onInteract('Hoy no hay cursada', 'La próxima clase de ' + access.subject.name + ' es el Día ' + access.nextClassDay + ' de 08:00 a 12:00 (se cursa cada 2 días). ¡Aprovechá para ir a la Biblioteca o vivir un capítulo de la historia!');
             }
           } else if (access.reason === 'too_early') {
             if (cb.onInteract) {
@@ -760,6 +1235,7 @@ window.UNLaM = window.UNLaM || {};
         if (cb.onStartClass) {
           const session = academics.getClassSessionData();
           if (session) {
+            if (needs && needs.hasUpgrade('reloj_smart')) session.extraExerciseSec = 12;
             ns.Audio.playInteract();
             cb.onStartClass(session);
             return;
@@ -777,6 +1253,10 @@ window.UNLaM = window.UNLaM || {};
           if (min < ns.Academics.EXAM_START_MIN) {
             clock.setMinutes(ns.Academics.EXAM_START_MIN);
             if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
+          }
+          if (needs && needs.hasUpgrade('reloj_smart')) {
+            access.timeLimitSec += 12;
+            access.hasSmartWatch = true;
           }
           ns.Audio.playInteract();
           if (cb.onStartExam) cb.onStartExam(access);
@@ -827,8 +1307,18 @@ window.UNLaM = window.UNLaM || {};
         grantAchievement('class_ace');
         if (kovac) kovac.addSystemPost('miziano', '¡Tremendos apuntes metiste hoy en ' + res.subject.name + '! 💪', day);
       }
+      if (story) {
+        if (story.hasClub('prog')) {
+          academics.addTutorBoost(res.subject.id, 2);
+          if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+        }
+        const stRes = story.recordProductiveDay(day);
+        if (stRes.reached5) grantAchievement('streak_5');
+        awardXP(30);
+        triggerDailyChallenge('dc_study');
+      }
       if (res.examJustScheduled && kovac) {
-        kovac.addSystemPost('mica', '¡Completaste las 16 clases de ' + res.subject.name + '! Nos vemos en el examen del Día ' + res.examDay + ' 📝', day);
+        kovac.addSystemPost('mica', '¡Completaste las ' + res.required + ' clases de ' + res.subject.name + '! Nos vemos en el examen del Día ' + res.examDay + ' 📝', day);
       }
       if (kovac && cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
       syncQuestsAndNotify();
@@ -838,8 +1328,8 @@ window.UNLaM = window.UNLaM || {};
       if (!performance) {
         if (res.examJustScheduled && cb.onInteract) {
           cb.onInteract(
-            '📝 ¡Cursada completa! (16/16)',
-            'Completaste las 16 clases de ' + res.subject.name + '. Tu examen es el Día ' + res.examDay + ' a las 08:00 en ' + res.subject.roomLabel + '.'
+            '📝 ¡Cursada completa! (' + res.classesAttended + '/' + res.required + ')',
+            'Completaste las ' + res.required + ' clases de ' + res.subject.name + '. Tu examen es el Día ' + res.examDay + ' a las 08:00 en ' + res.subject.roomLabel + '.'
           );
         } else if (cb.onBanner) {
           cb.onBanner(
@@ -879,16 +1369,18 @@ window.UNLaM = window.UNLaM || {};
       if (target.action === 'eat_home' && needs) {
         const hadMateBefore = needs.getState().hasMate;
         const prevCharges = needs.getState().mateCharges;
-        needs.eatHome();
+        const eatRes = needs.eatHome();
         let refilledMsg = '';
         if (hadMateBefore && prevCharges < 3) {
           needs.refillMate();
           refilledMsg = ' · Termo recargado (3/3)';
         }
+        const cafeMsg = eatRes && eatRes.hadCafetera ? ' · +30% energía (Cafetera)' : '';
         warnedLow.hunger = false;
+        if (eatRes && eatRes.hadCafetera) warnedLow.energy = false;
         ns.Audio.playInteract();
         if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
-        if (cb.onBanner) cb.onBanner('🍳 Comiste en casa', 'Hambre recuperada (+45%)' + refilledMsg);
+        if (cb.onBanner) cb.onBanner('🍳 Comiste en casa', 'Hambre recuperada (+45%)' + cafeMsg + refilledMsg);
         return true;
       }
       if (target.action === 'water_dispenser' && needs) {
@@ -905,14 +1397,71 @@ window.UNLaM = window.UNLaM || {};
       }
       if (target.action === 'notice_board' && cb.onInteract) {
         const w = clock ? clock.getState().weather : { icon: '☀️', label: 'Soleado' };
+        const day = clock ? clock.getDay() : 1;
         const notices = [
-          '📌 Recordatorio DIIT: Las clases del Ingreso (Matemática, Geometría y Seminario) son de 08:00 a 12:00 cada 3 días. Máximo 4 faltas.',
+          '📌 Recordatorio DIIT: Las clases del Ingreso (Matemática, Geometría y Seminario) son 6 clases de 08:00 a 12:00 cada 2 días. Máximo 4 faltas (si superás 4 o desaprobás un examen, ¡se termina la partida!).',
           '📶 Chisme en Económicas: Dicen que un chico llamado Fabri descubrió que el Wi-Fi de Dirección de Alumnos es ideal para jugar al Injustice 2.',
           '🧉 Nuevo en el Buffet: ¡Llegó el Termo y Mate UNLaM! Se recarga gratis en los dispensers de agua caliente del campus.',
+          '🕹️ ¡Abrió el Arcade & Ciber San Justo en Peatonal Arieta! Tiene Caza-Bugs DIIT, Trivia UNLaM, regalos y Auriculares Noise-Canceling.',
           '🐶 Se busca dueño o galletitas: Firulais anda paseando por la explanada sur. Si lo acariciás una vez al día te levanta el ánimo (+10% energía).',
           w.icon + ' Pronóstico para hoy en San Justo: ' + w.label + '. ¡La UNLaM cierra a las 23:00!',
           '⚠️ Aviso: PCS sigue siendo materia filtro (firmado: Miziano Tesiano).'
         ];
+        if (cb.onChoiceDialogue && story && story.getDailyJobs) {
+          const canJob = story.canDoActivity('job', day);
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: target.speaker || 'Cartelera UNLaM',
+            text: '¿Querés leer los avisos o tomar una changa del día?',
+            choices: [
+              { idx: 0, label: '📌 Leer avisos y chismes del campus', locked: false },
+              {
+                idx: 1,
+                label: canJob ? '💼 Tablón de Changas del día (ganar plata extra)' : '💼 Ya hiciste tu changa de hoy (volvé mañana)',
+                locked: !canJob
+              }
+            ]
+          }, function (mIdx) {
+            if (mIdx === 0) {
+              const msg = notices[noticeIdx % notices.length];
+              noticeIdx += 1;
+              cb.onInteract(target.speaker || 'Cartelera UNLaM', msg);
+              return;
+            }
+            if (!canJob) return;
+            const jobs = story.getDailyJobs(day);
+            const jIdxPicked = function (jIdx) {
+              const picked = jobs[jIdx] || jobs[0];
+              story.markActivityDone('job', day);
+              story.recordAction('job_done', 1);
+              const effCopy = Object.assign({}, picked.effects);
+              if (effCopy.money && needs && needs.hasUpgrade('powerbank')) {
+                effCopy.money = Math.round(effCopy.money * 1.25);
+              }
+              applyEffectBundle(effCopy);
+              if (picked.effects && picked.effects.affinityAll) {
+                ['miziano', 'mica', 'nahu', 'lucia', 'kovac', 'brenda', 'gabo'].forEach(function (cid) {
+                  story.boostAffinity(cid, picked.effects.affinityAll);
+                });
+              }
+              const sNow = getStorySnapshot();
+              if (sNow && sNow.jobsCompleted >= 3) grantAchievement('campus_hustler');
+              awardXP(20);
+              triggerDailyChallenge('dc_study');
+              syncQuestsAndNotify();
+              saveGame(true);
+              cb.onInteract(picked.icon + ' ' + picked.title, picked.reply + (needs && needs.hasUpgrade('powerbank') ? ' (⚡ +25% Powerbank)' : ''));
+            };
+            cb.onChoiceDialogue({
+              speaker: '💼 Tablón de Changas · Día ' + day,
+              text: 'Elegí un encargo rápido para hacer hoy:',
+              choices: jobs.map(function (jb, idx) {
+                return { idx, label: jb.icon + ' ' + jb.title + ' (' + jb.desc + ')', locked: false };
+              })
+            }, jIdxPicked);
+          });
+          return true;
+        }
         const msg = notices[noticeIdx % notices.length];
         noticeIdx += 1;
         ns.Audio.playInteract();
@@ -929,10 +1478,427 @@ window.UNLaM = window.UNLaM || {};
         cb.onWardrobeInteract();
         return true;
       }
+      if ((target.action === 'minigame_hoops' || target.action === 'minigame_penalty') && cb.onStartMinigame) {
+        ns.Audio.playInteract();
+        cb.onStartMinigame(target.action === 'minigame_penalty' ? 'penalty' : 'hoops');
+        return true;
+      }
+      if ((target.action === 'minigame_arcade' || target.action === 'minigame_trivia') && cb.onStartArcade) {
+        ns.Audio.playInteract();
+        cb.onStartArcade(target.action === 'minigame_trivia' ? 'trivia' : 'reflex');
+        return true;
+      }
+      if (target.action === 'minigame_truco' && cb.onStartArcade) {
+        ns.Audio.playInteract();
+        cb.onStartArcade('truco');
+        return true;
+      }
+      if (target.action === 'freestyle_battle' && story && clock && cb.onChoiceDialogue) {
+        const day = clock.getDay();
+        if (!story.canDoActivity('freestyle', day)) {
+          ns.Audio.playClick();
+          cb.onInteract('Klan (Freestyler)', '¡Ya rompiste el mic hoy! Volvé mañana para otra batalla.');
+          return true;
+        }
+        const rounds = [
+          { line: '“En la 620 me subo rumbo a la UNLaM,”', opts: ['“y con el grupo firme apruebo sin drama”', '“me gusta la lluvia y el helado de crema”', '“me compro una pizza en el bar de la esquina”'], ans: 0 },
+          { line: '“Saliendo de Arieta con la compu y el mate,”', opts: ['“voy caminando solo mirando el paisaje”', '“en el parcial meto diez y nadie me abate”', '“tengo mucha hambre y poco tiempo”'], ans: 1 },
+          { line: '“Desde el andén hasta el patio del DIIT,”', opts: ['“cada código compila y la rompo aquí”', '“tengo sueño temprano y me voy a dormir”', '“el profe explica rápido en el pizarrón”'], ans: 0 }
+        ];
+        let rIdx = 0;
+        let score = 0;
+        const askRound = function () {
+          const r = rounds[rIdx];
+          cb.onChoiceDialogue({
+            speaker: '🎤 Freestyle vs Klan · Ronda ' + (rIdx + 1) + '/3',
+            text: r.line + ' ¿Qué barra tirás?',
+            choices: r.opts.map(function (o, i) { return { idx: i, label: o, locked: false }; })
+          }, function (pick) {
+            if (pick === r.ans) score += 1;
+            rIdx += 1;
+            if (rIdx < rounds.length) {
+              askRound();
+            } else {
+              story.markActivityDone('freestyle', day);
+              triggerDailyChallenge('dc_game');
+              if (score >= 2) {
+                story.recordAction('freestyle_win', 1);
+                applyEffectBundle({ money: 2200, energy: 20, minutes: 25 });
+                grantAchievement('freestyle_king');
+                awardXP(25);
+                if (kovac) {
+                  kovac.addSystemPost('klan_free', '¡Tremenda batalla en Parque San Justo! Me clavaron ' + score + '/3 barras 🔥🎤', day);
+                  if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+                }
+                syncQuestsAndNotify();
+                saveGame(true);
+                cb.onInteract('Klan (Freestyler)', '¡WOOO! El parque gritó tus rimas (' + score + '/3). Ganaste +$2.200 y +20% energía.');
+              } else {
+                applyEffectBundle({ energy: 8, minutes: 20 });
+                saveGame(true);
+                cb.onInteract('Klan (Freestyler)', '¡Buena onda igual (' + score + '/3)! Practicá las rimas y volvé mañana.');
+              }
+            }
+          });
+        };
+        ns.Audio.playInteract();
+        askRound();
+        return true;
+      }
+      if (target.action === 'shopping_cinema' && story && clock) {
+        const day = clock.getDay();
+        const canMovie = story.canDoActivity('cinema', day);
+        const canAfford = !needs || needs.getState().money >= 2200;
+        if (!canMovie) {
+          ns.Audio.playClick();
+          if (cb.onInteract) cb.onInteract('🎬 Cine San Justo', 'Ya fuiste al estreno de hoy. ¡Mañana cambia la cartelera!');
+          return true;
+        }
+        if (cb.onChoiceDialogue) {
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: '🎬 Cine San Justo',
+            text: '¡Estreno en cartelera! ¿Querés sacar entrada?',
+            choices: [
+              { idx: 0, label: '🎟️ Ver película (-$2.200, +45% energía, 90 min)', locked: !canAfford },
+              { idx: 1, label: 'Quizás más tarde', locked: false }
+            ]
+          }, function (idx) {
+            if (idx !== 0) return;
+            story.markActivityDone('cinema', day);
+            story.recordAction('movie_watched', 1);
+            applyEffectBundle({ money: -2200, energy: 45, minutes: 90 });
+            grantAchievement('movie_buff');
+            if (kovac) {
+              kovac.addSystemPost('sofi_cine', '¡Sala llena en Cine San Justo hoy! Tremendo estreno 🎬🍿', day);
+              if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+            }
+            syncQuestsAndNotify();
+            saveGame(true);
+            cb.onInteract('Sofi (Boletería Cine)', '¡Qué peliculón! Saliste renovado/a y de buen humor (+45% energía).');
+          });
+          return true;
+        }
+      }
+      if (target.action === 'shopping_wheel' && story && clock) {
+        const day = clock.getDay();
+        if (!story.canDoActivity('wheel', day)) {
+          ns.Audio.playClick();
+          if (cb.onInteract) cb.onInteract('🎡 Ruleta del Shopping', 'Ya usaste tu tirada gratis de hoy. ¡Volvé mañana!');
+          return true;
+        }
+        story.markActivityDone('wheel', day);
+        const roll = Math.floor(Math.random() * 4);
+        let msg = '';
+        if (roll === 0) {
+          applyEffectBundle({ money: 2500 });
+          msg = '🎉 ¡Cayó en PREMIO MAYOR! Ganaste +$2.500.';
+        } else if (roll === 1) {
+          applyEffectBundle({ money: 1200, energy: 20 });
+          msg = '✨ ¡Genial! Ganaste +$1.200 y un voucher de café (+20% energía).';
+        } else if (roll === 2 && needs && needs.grantGift) {
+          needs.grantGift('peluche_shopping');
+          if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+          msg = '🧸 ¡INCREÍBLE! ¡Te ganaste un Peluche del Shopping GRATIS para regalar!';
+        } else {
+          applyEffectBundle({ tutorPts: 4 });
+          msg = '📚 ¡Ganaste un cuadernillo bonus! (+4 pts comprensión para tu materia).';
+        }
+        if (ns.Audio.playAchievement) ns.Audio.playAchievement();
+        saveGame(true);
+        if (cb.onInteract) cb.onInteract('🎡 ¡Ruleta del Shopping!', msg);
+        return true;
+      }
+      if (target.action === 'theater_show' && story && clock) {
+        const day = clock.getDay();
+        if (!story.canDoActivity('theater', day)) {
+          ns.Audio.playClick();
+          if (cb.onInteract) cb.onInteract('🎭 Teatro Universidad', 'Ya participaste en la función de hoy. ¡Mañana hay nueva obra!');
+          return true;
+        }
+        if (cb.onChoiceDialogue) {
+          const canTicket = !needs || needs.getState().money >= 1000;
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: '🎭 Teatro Universidad',
+            text: '¡Función especial de hoy! ¿Qué preferís hacer?',
+            choices: [
+              { idx: 0, label: '🎟️ Ver la obra (-$1.000, +35% energía, 45 min)', locked: !canTicket },
+              { idx: 1, label: '🎬 Actuar de extra (+$1.800, -10% energía, 50 min)', locked: false },
+              { idx: 2, label: 'Pasar en otro momento', locked: false }
+            ]
+          }, function (idx) {
+            if (idx === 2) return;
+            story.markActivityDone('theater', day);
+            grantAchievement('theater_star');
+            if (idx === 0) {
+              applyEffectBundle({ money: -1000, energy: 35, minutes: 45 });
+              cb.onInteract('Prof. Marcelo', '¡Qué obra increíble! Saliste renovado/a y de excelente humor (+35% energía).');
+            } else {
+              applyEffectBundle({ money: 1800, energy: -10, minutes: 50 });
+              if (kovac) {
+                kovac.addSystemPost('lucia', '¡Estuvo genial el elenco de hoy en el Teatro Universidad! 🎭✨', day);
+                if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+              }
+              cb.onInteract('Prof. Marcelo', '¡Brillante actuación de extra! Acá tenés tu cachet de +$1.800.');
+            }
+            saveGame(true);
+          });
+          return true;
+        }
+      }
+      if (target.action === 'americas_talk' && story && clock) {
+        const day = clock.getDay();
+        if (!story.canDoActivity('americas', day)) {
+          ns.Audio.playClick();
+          if (cb.onInteract) cb.onInteract('🎤 Salón de las Américas', 'Ya asististe a la charla abierta de hoy. ¡Volvé mañana!');
+          return true;
+        }
+        if (cb.onChoiceDialogue) {
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: '🎤 Salón de las Américas',
+            text: 'Arranca la jornada abierta para ingresantes. ¿Te quedás a escuchar?',
+            choices: [
+              { idx: 0, label: '📝 Asistir (40 min → +1h Biblioteca y +3 pts comprensión)', locked: false },
+              { idx: 1, label: 'Quizás mañana', locked: false }
+            ]
+          }, function (idx) {
+            if (idx !== 0) return;
+            story.markActivityDone('americas', day);
+            grantAchievement('scholar_talk');
+            const cs = academics ? academics.getCurrentSubject() : null;
+            if (cs && academics) {
+              academics.studyInLibrary(cs.id, false, 1);
+              academics.addTutorBoost(cs.id, 3);
+              if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+            }
+            applyEffectBundle({ energy: -6, minutes: 40 });
+            saveGame(true);
+            cb.onInteract('Dra. Elena Gómez', '¡Excelente participación! Te llevaste +1h de Biblioteca y +3 pts de comprensión para ' + (cs ? cs.name : 'tus materias') + '.');
+          });
+          return true;
+        }
+      }
+      if (target.action === 'home_pc' && needs && story && clock) {
+        const day = clock.getDay();
+        const hasNb = needs.hasUpgrade('notebook');
+        const canStudyHome = hasNb && story.canDoActivity('home_study', day);
+        if (cb.onChoiceDialogue) {
+          ns.Audio.playClick();
+          cb.onChoiceDialogue({
+            speaker: '💻 Tu PC · MIeL & Bazar Online',
+            text: '¿Qué querés abrir en tu escritorio?',
+            choices: [
+              {
+                idx: 0,
+                label: hasNb
+                  ? (canStudyHome ? '📚 Estudiar en casa (1h → +1.5h Biblio y +2 pts)' : '📚 Ya estudiaste desde casa hoy')
+                  : '🔒 Estudiar en casa (Requiere Notebook de Feria Arieta)',
+                locked: !canStudyHome
+              },
+              { idx: 1, label: '🛒 Feria & Bazar Arieta Online (Mejoras depto/bici)', locked: false }
+            ]
+          }, function (idx) {
+            if (idx === 1 && cb.onOpenShop) {
+              cb.onOpenShop('bazar_arieta');
+              return;
+            }
+            if (idx === 0 && canStudyHome) {
+              story.markActivityDone('home_study', day);
+              const cs = academics ? academics.getCurrentSubject() : null;
+              const hpBonus = needs.hasUpgrade('auriculares') ? 1.25 : 1;
+              const studyH = Math.round(1.5 * hpBonus * 10) / 10;
+              if (cs && academics) {
+                academics.studyInLibrary(cs.id, false, studyH);
+                academics.addTutorBoost(cs.id, 2);
+                if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+              }
+              applyEffectBundle({ energy: -8, hunger: -5, minutes: 60 });
+              if (story) {
+                const stRes = story.recordProductiveDay(day);
+                if (stRes.reached5) grantAchievement('streak_5');
+              }
+              saveGame(true);
+              cb.onInteract('💻 Notebook de Estudio', '¡Aprovechaste 1 hora estudiando desde casa! (+' + studyH + 'h Biblioteca y +2 pts comprensión' + (hpBonus > 1 ? ' · 🎧 +25%' : '') + ').');
+            }
+          });
+          return true;
+        }
+      }
+      if (target.action === 'friend_house_snack' && needs) {
+        needs.adjustStats({ hunger: 25, energy: 8 });
+        warnedLow.hunger = needs.getState().lowHunger;
+        ns.Audio.playInteract();
+        if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+        if (cb.onBanner) cb.onBanner('🥪 ¡Algo para picar!', 'Hambre +25% · Energía +8%');
+        return true;
+      }
+      if (target.action === 'friend_house_study' && story && clock && academics) {
+        const day = clock.getDay();
+        const host = story.getFriendHouseHost();
+        if (!story.canStudyAtFriendHouse(day)) {
+          ns.Audio.playClick();
+          if (cb.onInteract) cb.onInteract('🏡 Casa de ' + (host ? host.shortName : 'tu amigo'), 'Ya hicieron una sesión intensa de estudio acá hoy. ¡Mañana pueden seguir!');
+          return true;
+        }
+        story.markFriendHouseStudied(day);
+        const cs = academics.getCurrentSubject();
+        if (cs) {
+          academics.studyInLibrary(cs.id, true, 2);
+          academics.addTutorBoost(cs.id, 5);
+          if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+        }
+        if (host) {
+          story.boostAffinity(host.id, 18);
+          story.boostRomance(host.id, 10);
+        }
+        applyEffectBundle({ energy: -18, hunger: -18, minutes: 90 });
+        grantAchievement('friend_house_study');
+        if (kovac && host) {
+          kovac.addSystemPost(host.id, '¡Tremenda sesión de estudio hoy en casa! Ya casi estamos listos para el examen 📚✨', day);
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+        }
+        syncQuestsAndNotify();
+        saveGame(true);
+        if (cb.onInteract) cb.onInteract('📚 ¡Estudio en grupo!', 'Estudiaste 90 min en lo de ' + (host ? host.name : 'tu amigo') + ': +2h Biblioteca, +5 pts comprensión, +18 afinidad y +10 romance.');
+        return true;
+      }
       if (target.action === 'sit_desk' && cb.onInteract) {
         ns.Audio.playClick();
         cb.onInteract(target.speaker || 'Pupitre', target.text || 'Te sentaste un rato a repasar tus apuntes.');
         return true;
+      }
+      if (target.action === 'collect_pin' && target.pinId && story) {
+        const res = story.collectPin(target.pinId);
+        if (res.ok) {
+          const reward = 800 + (res.completedAll ? 5000 : 0);
+          if (needs) {
+            needs.addMoney(reward);
+            if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+          }
+          if (ns.Audio && ns.Audio.playAchievement) ns.Audio.playAchievement();
+          if (res.count >= 4) grantAchievement('pin_hunter');
+          syncQuestsAndNotify();
+          saveGame(true);
+          if (cb.onBanner) {
+            cb.onBanner(
+              '🏅 ¡Pin UNLaM encontrado! (' + res.count + '/' + res.total + ')',
+              (res.completedAll ? '¡COMPLETASTE LA COLECCIÓN! Bonus +$' : 'Recompensa: +$') + reward
+            );
+          }
+        }
+        return true;
+      }
+      if (target.action === 'workout' && story && clock) {
+        const day = clock.getDay();
+        if (!story.canDoActivity('workout', day)) {
+          ns.Audio.playClick();
+          if (cb.onInteract) cb.onInteract('💪 Ya entrenaste hoy', 'Tu buff "En Forma" ya está activo por hoy (35% menos gasto de hambre y energía).');
+          return true;
+        }
+        if (cb.onChoiceDialogue) {
+          ns.Audio.playInteract();
+          const isSwim = target.workoutKind === 'swim' || currentScene.id === 'natatorio';
+          cb.onChoiceDialogue({
+            speaker: isSwim ? '🏊 Natatorio UNLaM' : '🏋️ Gimnasio J. M. Fangio',
+            text: isSwim ? '¿Querés nadar 45 min en la pileta climatizada?' : '¿Querés entrenar 45 min en el Box de Entrenamiento?',
+            choices: [
+              { idx: 0, label: '💪 Sí (-12% energía, -14% hambre → Buff "En Forma" hoy)', locked: false },
+              { idx: 1, label: 'Quizás más tarde', locked: false }
+            ]
+          }, function (idx) {
+            if (idx !== 0) return;
+            story.markActivityDone('workout', day);
+            applyEffectBundle({ energy: -12, hunger: -14, minutes: 45 });
+            grantAchievement('gym_bro');
+            saveGame(true);
+            if (cb.onBanner) cb.onBanner('💪 ¡En Forma!', 'Hoy gastás 35% menos hambre y energía al caminar/correr.');
+          });
+          return true;
+        }
+      }
+      if (target.action === 'radio_gig' && story && clock) {
+        const day = clock.getDay();
+        if (!story.canDoActivity('radio', day)) {
+          ns.Audio.playClick();
+          if (cb.onInteract) cb.onInteract('🎙️ Radio Universidad FM 89.1', 'Ya participaste en la columna de hoy. ¡Volvé mañana al aire!');
+          return true;
+        }
+        if (cb.onChoiceDialogue) {
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: '🎙️ Radio Universidad · FM 89.1',
+            text: '¡Luz roja encendida! ¿Qué columna querés hacer hoy al aire?',
+            choices: [
+              { idx: 0, label: '💻 Cómo sobrevivir al ingreso del DIIT (+$2.200)', locked: false },
+              { idx: 1, label: '🌳 Crónica de la tarde en Plaza San Justo (+$1.800)', locked: false },
+              { idx: 2, label: '☕ Top 3 tips para no dormirse en clase (+$2.600)', locked: false }
+            ]
+          }, function (idx) {
+            const payouts = [2200, 1800, 2600];
+            const titles = ['supervivencia en el DIIT', 'la tarde en Plaza San Justo', 'tips para no dormirse'];
+            let pay = payouts[idx] || 2000;
+            if (needs && needs.hasUpgrade('powerbank')) pay = Math.round(pay * 1.25);
+            story.markActivityDone('radio', day);
+            story.boostAffinity('lucia', 8);
+            applyEffectBundle({ money: pay, energy: -8, minutes: 35 });
+            grantAchievement('radio_star');
+            if (kovac) {
+              kovac.addSystemPost('lucia', '¡Qué temazo en FM 89.1 hoy sobre ' + (titles[idx] || titles[0]) + '! 🎙️', day);
+              if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+            }
+            saveGame(true);
+            if (cb.onInteract) cb.onInteract('Matías (Locutor)', '¡Excelente al aire! La audiencia se re prendió. Acá tenés tu pago de +$' + pay + ' (+8 afinidad con Lucía).');
+          });
+          return true;
+        }
+      }
+      if (target.action === 'polo_gig' && story && clock) {
+        const day = clock.getDay();
+        if (!story.canDoActivity('polo', day)) {
+          ns.Audio.playClick();
+          if (cb.onInteract) cb.onInteract('💻 Polo Tecnológico', 'Ya completaste el desafío dev de hoy. ¡Mañana habrá uno nuevo!');
+          return true;
+        }
+        if (cb.onChoiceDialogue) {
+          const puzzles = [
+            { q: 'En binario, ¿qué número decimal representa 1010?', opts: ['8', '10', '12'], ans: 1 },
+            { q: '¿Qué estructura sigue el orden LIFO (último en entrar, primero en salir)?', opts: ['Cola (Queue)', 'Pila (Stack)', 'Lista'], ans: 1 },
+            { q: 'Si un arreglo tiene índices 0..4, ¿cuántos elementos contiene?', opts: ['4', '5', '6'], ans: 1 },
+            { q: 'En lógica booleana, ¿cuánto da (true && false) || true?', opts: ['true', 'false', 'null'], ans: 0 },
+            { q: '¿Cuál es el resultado de 17 % 5 (operador módulo)?', opts: ['1', '2', '3'], ans: 1 }
+          ];
+          const pz = puzzles[day % puzzles.length];
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: '💻 Desafío Dev · Polo Tecnológico',
+            text: pz.q,
+            choices: pz.opts.map(function (o, i) { return { idx: i, label: o, locked: false }; })
+          }, function (idx) {
+            story.markActivityDone('polo', day);
+            const ok = idx === pz.ans;
+            let pay = ok ? 2500 : 800;
+            if (needs && needs.hasUpgrade('powerbank')) pay = Math.round(pay * 1.25);
+            const tPts = (ok ? 4 : 2) + (story.hasClub('prog') ? 2 : 0);
+            applyEffectBundle({ money: pay, energy: -10, minutes: 45, tutorPts: tPts });
+            grantAchievement('polo_dev');
+            if (kovac && ok) {
+              kovac.addSystemPost('miziano', '¡Crack! Resolviste el desafío dev del Polo Tecnológico 💻🔥', day);
+              if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+            }
+            saveGame(true);
+            if (cb.onInteract) {
+              cb.onInteract(
+                'Julián (Dev)',
+                ok
+                  ? '¡Compiló y pasó todos los tests! Cobrás +$2.500 y sumaste +4 pts de comprensión.'
+                  : 'Casi, pero igual aprendiste un montón. Cobrás +$800 y sumaste +2 pts de comprensión.'
+              );
+            }
+          });
+          return true;
+        }
       }
       if (cb.onInteract) {
         if (target.npc) {
@@ -1060,6 +2026,325 @@ window.UNLaM = window.UNLaM || {};
           });
           return true;
         }
+        // Kira, Lucho, Mili, Mora & El Cabezón (Arcade / Trivia / Memotest / Ritmo / Truco)
+        if (target.npc && (target.npc.interactionKind === 'arcade_reflex' || target.npc.interactionKind === 'arcade_trivia' || target.npc.interactionKind === 'arcade_memory' || target.npc.interactionKind === 'arcade_rhythm' || target.npc.interactionKind === 'arcade_truco') && cb.onStartArcade) {
+          ns.Audio.playInteract();
+          const mKind = target.npc.interactionKind === 'arcade_trivia' ? 'trivia' :
+                        target.npc.interactionKind === 'arcade_memory' ? 'memory' :
+                        target.npc.interactionKind === 'arcade_rhythm' ? 'rhythm' :
+                        target.npc.interactionKind === 'arcade_truco' ? 'truco' : 'reflex';
+          cb.onStartArcade(mKind);
+          return true;
+        }
+        // Banco UNLaM · Plazo Fijo Estudiantil (+8% diario)
+        if (target.npc && target.npc.interactionKind === 'bank_atm' && needs && cb.onChoiceDialogue) {
+          const nSt = needs.getState();
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: '🏦 Banco UNLaM · Plazo Fijo (+8%/día)',
+            text: 'Billetera: ' + nSt.moneyFormatted + ' · Plazo Fijo: ' + nSt.bankBalanceFormatted + ' · Interés ganado: $' + (nSt.bankInterestEarned || 0),
+            choices: [
+              { idx: 0, label: '💵 Depositar $2.000', locked: nSt.money < 2000 },
+              { idx: 1, label: '💰 Depositar $5.000', locked: nSt.money < 5000 },
+              { idx: 2, label: '🏧 Retirar todo el Plazo Fijo', locked: (nSt.bankBalance || 0) <= 0 }
+            ]
+          }, function (bIdx) {
+            let res = null;
+            if (bIdx === 0) res = needs.bankDeposit(2000);
+            else if (bIdx === 1) res = needs.bankDeposit(5000);
+            else res = needs.bankWithdraw();
+            if (res && res.ok) {
+              if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+              saveGame(true);
+              const msg = bIdx === 2
+                ? 'Retiraste ' + ns.Needs.formatMoney(res.amount) + ' a tu billetera.'
+                : 'Depositaste ' + ns.Needs.formatMoney(res.amount) + '. ¡Cada mañana te suma +8%!';
+              cb.onInteract('Esteban (Banco UNLaM)', msg + ' Saldo Plazo Fijo: ' + ns.Needs.formatMoney(res.bankBalance) + '.');
+            }
+          });
+          return true;
+        }
+        // Batalla de Freestyle (Klan en Parque San Justo)
+        if (target.npc && target.npc.interactionKind === 'freestyle_battle' && story && clock && cb.onChoiceDialogue) {
+          const day = clock.getDay();
+          if (!story.canDoActivity('freestyle', day)) {
+            ns.Audio.playClick();
+            cb.onInteract('Klan (Freestyler)', '¡Ya rompiste el mic hoy! Volvé mañana para otra batalla.');
+            return true;
+          }
+          const rounds = [
+            { line: '“En la 620 me subo rumbo a la UNLaM,”', opts: ['“y con el grupo firme apruebo sin drama”', '“me gusta la lluvia y el helado de crema”', '“me compro una pizza en el bar de la esquina”'], ans: 0 },
+            { line: '“Saliendo de Arieta con la compu y el mate,”', opts: ['“voy caminando solo mirando el paisaje”', '“en el parcial meto diez y nadie me abate”', '“tengo mucha hambre y poco tiempo”'], ans: 1 },
+            { line: '“Desde el andén hasta el patio del DIIT,”', opts: ['“cada código compila y la rompo aquí”', '“tengo sueño temprano y me voy a dormir”', '“el profe explica rápido en el pizarrón”'], ans: 0 }
+          ];
+          let rIdx = 0;
+          let score = 0;
+          const askR = function () {
+            const r = rounds[rIdx];
+            cb.onChoiceDialogue({
+              speaker: '🎤 Freestyle vs Klan · Ronda ' + (rIdx + 1) + '/3',
+              text: r.line + ' ¿Qué barra tirás?',
+              choices: r.opts.map(function (o, i) { return { idx: i, label: o, locked: false }; })
+            }, function (pick) {
+              if (pick === r.ans) score += 1;
+              rIdx += 1;
+              if (rIdx < rounds.length) askR();
+              else {
+                story.markActivityDone('freestyle', day);
+                triggerDailyChallenge('dc_game');
+                if (score >= 2) {
+                  story.recordAction('freestyle_win', 1);
+                  applyEffectBundle({ money: 2200, energy: 20, minutes: 25 });
+                  grantAchievement('freestyle_king');
+                  awardXP(25);
+                  if (kovac) {
+                    kovac.addSystemPost('klan_free', '¡Tremenda batalla en Parque San Justo! Me clavaron ' + score + '/3 barras 🔥🎤', day);
+                    if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+                  }
+                  syncQuestsAndNotify();
+                  saveGame(true);
+                  cb.onInteract('Klan (Freestyler)', '¡WOOO! El parque gritó tus rimas (' + score + '/3). Ganaste +$2.200 y +20% energía.');
+                } else {
+                  applyEffectBundle({ energy: 8, minutes: 20 });
+                  saveGame(true);
+                  cb.onInteract('Klan (Freestyler)', '¡Buena onda igual (' + score + '/3)! Practicá las rimas y volvé mañana.');
+                }
+              }
+            });
+          };
+          ns.Audio.playInteract();
+          askR();
+          return true;
+        }
+        // Picnic en Parque San Justo
+        if (target.npc && target.npc.interactionKind === 'meetup_parque' && story) {
+          const day = clock ? clock.getDay() : 1;
+          const pkGuest = target.npc;
+          const mu = story.getActiveMeetup(day);
+          if (!mu || mu.done) {
+            ns.Audio.playClick();
+            cb.onInteract(pkGuest.name, '¡Qué buen picnic metimos hoy en el Parque!');
+            return true;
+          }
+          story.completeMeetup(day);
+          story.boostAffinity(mu.companionId, 22);
+          const rRes = story.boostRomance(mu.companionId, 20);
+          if (rRes && rRes.unlockedSpecial) grantAchievement('campus_romance');
+          checkMoneyAndLoveMilestones();
+          applyEffectBundle({ energy: 25, hunger: 25, minutes: 45 });
+          triggerDailyChallenge('dc_social');
+          spawnEmote(pkGuest.px + 16, pkGuest.py - 26, '🌳');
+          if (kovac) {
+            kovac.addSystemPost(mu.companionId, '¡Tardaza de mates, chori y truco en Parque San Justo! 🌳🧉', day);
+            if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+          }
+          syncQuestsAndNotify();
+          saveGame(true);
+          cb.onInteract(pkGuest.name, '¡Qué paz este picnic en el Parque! (+22 afinidad, +20 romance, +25% energía/hambre).', function () {
+            startGuestDeparture(pkGuest, '¡Chau! Hermosa tarde en el Parque 🌳', 11, 14, function () {
+              if (cb.onBanner) cb.onBanner('👋 ' + pkGuest.name.split(' ')[0] + ' se despidió', 'Picnic en Parque San Justo completado.');
+            });
+          });
+          return true;
+        }
+        // Adopción de Michi en Estación San Justo
+        if (target.npc && target.npc.interactionKind === 'adopt_pet' && story) {
+          if (story.hasPet && story.hasPet()) {
+            ns.Audio.playClick();
+            cb.onInteract('Don Raúl (Refugio)', '¡Qué alegría saber que Michi ya está calentito en tu depto!');
+            return true;
+          }
+          const canAdopt = !needs || needs.getState().money >= 3000;
+          if (cb.onChoiceDialogue) {
+            ns.Audio.playInteract();
+            cb.onChoiceDialogue({
+              speaker: '🐱 Refugio de Estación San Justo',
+              text: 'Michi busca una familia que lo cuide. Con $3.000 cubrís vacunas y comida para llevártelo a tu departamento.',
+              choices: [
+                { idx: 0, label: '🧡 Adoptar a Michi (-$3.000 · energía diaria en casa)', locked: !canAdopt },
+                { idx: 1, label: 'Volver otro día', locked: false }
+              ]
+            }, function (idx) {
+              if (idx !== 0) return;
+              applyEffectBundle({ money: -3000 });
+              story.adoptPet('Michi');
+              currentScene.npcs = currentScene.npcs.filter(function (n) { return n.spriteKind !== 'cat'; });
+              grantAchievement('pet_parent');
+              awardXP(30);
+              if (kovac) {
+                kovac.addSystemPost('mora_tren', '¡Qué hermoso gesto! Adoptaron a Michi en Estación San Justo 🐱🧡', clock ? clock.getDay() : 1);
+                if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+              }
+              syncQuestsAndNotify();
+              saveGame(true);
+              cb.onInteract('Don Raúl (Refugio)', '¡Gracias de corazón! Ya te espera ronroneando en tu departamento.');
+            });
+            return true;
+          }
+        }
+        // Mimar a Michi en casa
+        if (target.npc && target.npc.interactionKind === 'pet_home_cat' && story && clock) {
+          const day = clock.getDay();
+          spawnEmote(target.npc.px + 16, target.npc.py - 20, '🧡');
+          if (ns.Audio && ns.Audio.playSwish) ns.Audio.playSwish();
+          if (story.canDoActivity('pet_cat', day)) {
+            story.markActivityDone('pet_cat', day);
+            applyEffectBundle({ energy: 18 });
+            cb.onInteract('Michi (Tu Gatito)', 'Miau~ *prrrr* Michi se acurruca cerca tuyo (+18% energía).');
+          } else {
+            cb.onInteract('Michi (Tu Gatito)', '*prrrr* Michi sigue durmiendo feliz en el piso.');
+          }
+          return true;
+        }
+        // Prof. Laura · Clubes Extracurriculares UNLaM
+        if (target.npc && target.npc.interactionKind === 'club_office' && story && cb.onChoiceDialogue) {
+          const curClub = story.getClub();
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: '🏅 Prof. Laura · Clubes UNLaM',
+            text: curClub
+              ? 'Actualmente estás en ' + curClub.icon + ' ' + curClub.name + '. ¿Querés cambiar de club?'
+              : '¡Elegí tu Club Extracurricular! Cada uno te da una ventaja pasiva distinta:',
+            choices: ns.Story.CLUBS.map(function (cl, i) {
+              return { idx: i, label: cl.icon + ' ' + cl.shortName + ' — ' + cl.desc, locked: false };
+            })
+          }, function (cIdx) {
+            const chosen = ns.Story.CLUBS[cIdx] || ns.Story.CLUBS[0];
+            story.setClub(chosen.id);
+            grantAchievement('club_member');
+            syncQuestsAndNotify();
+            saveGame(true);
+            cb.onInteract('Prof. Laura', '¡Bienvenido/a al ' + chosen.icon + ' ' + chosen.name + '! Ya tenés activo: ' + chosen.desc);
+          });
+          return true;
+        }
+        // Cine & Ruleta en Shopping San Justo (NPCs Sofi & Beto)
+        if (target.npc && target.npc.interactionKind === 'shopping_cinema' && story && clock) {
+          const day = clock.getDay();
+          const canMovie = story.canDoActivity('cinema', day);
+          const canAfford = !needs || needs.getState().money >= 2200;
+          if (!canMovie) {
+            ns.Audio.playClick();
+            cb.onInteract('Sofi (Boletería Cine)', 'Ya fuiste al estreno de hoy. ¡Mañana hay nueva película!');
+            return true;
+          }
+          if (cb.onChoiceDialogue) {
+            ns.Audio.playInteract();
+            cb.onChoiceDialogue({
+              speaker: '🎬 Cine San Justo · Sofi',
+              text: target.npc.dialog,
+              choices: [
+                { idx: 0, label: '🎟️ Sacar entrada (-$2.200, +45% energía, 90 min)', locked: !canAfford },
+                { idx: 1, label: 'Otro día', locked: false }
+              ]
+            }, function (idx) {
+              if (idx !== 0) return;
+              story.markActivityDone('cinema', day);
+              story.recordAction('movie_watched', 1);
+              applyEffectBundle({ money: -2200, energy: 45, minutes: 90 });
+              grantAchievement('movie_buff');
+              if (kovac) {
+                kovac.addSystemPost('sofi_cine', '¡Sala llena en Cine San Justo hoy! Tremendo estreno 🎬🍿', day);
+                if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+              }
+              syncQuestsAndNotify();
+              saveGame(true);
+              cb.onInteract('Sofi (Boletería Cine)', '¡A disfrutar! (+45% energía).');
+            });
+            return true;
+          }
+        }
+        if (target.npc && target.npc.interactionKind === 'shopping_wheel' && story && clock) {
+          const day = clock.getDay();
+          if (!story.canDoActivity('wheel', day)) {
+            ns.Audio.playClick();
+            cb.onInteract('Beto (Ruleta Shopping)', 'Ya giraste la ruleta hoy. ¡Volvé mañana por otra tirada gratis!');
+            return true;
+          }
+          story.markActivityDone('wheel', day);
+          const roll = Math.floor(Math.random() * 4);
+          let msg = '';
+          if (roll === 0) {
+            applyEffectBundle({ money: 2500 });
+            msg = '🎉 ¡PREMIO MAYOR! Ganaste +$2.500.';
+          } else if (roll === 1) {
+            applyEffectBundle({ money: 1200, energy: 20 });
+            msg = '✨ ¡Ganaste +$1.200 y un café (+20% energía)!';
+          } else if (roll === 2 && needs && needs.grantGift) {
+            needs.grantGift('peluche_shopping');
+            if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+            msg = '🧸 ¡GANASTE un Peluche del Shopping GRATIS para regalar!';
+          } else {
+            applyEffectBundle({ tutorPts: 4 });
+            msg = '📚 ¡Ganaste un cuadernillo bonus! (+4 pts comprensión).';
+          }
+          if (ns.Audio.playAchievement) ns.Audio.playAchievement();
+          saveGame(true);
+          cb.onInteract('🎡 ¡Ruleta del Shopping!', msg);
+          return true;
+        }
+        // Cita en San Justo Shopping
+        if (target.npc && target.npc.interactionKind === 'meetup_shopping' && story) {
+          const day = clock ? clock.getDay() : 1;
+          const shopGuest = target.npc;
+          const mu = story.getActiveMeetup(day);
+          if (!mu || mu.done) {
+            ns.Audio.playClick();
+            cb.onInteract(shopGuest.name, '¡Qué buen paseo nos dimos hoy por el Shopping!');
+            return true;
+          }
+          story.completeMeetup(day);
+          story.recordAction('movie_watched', 1);
+          story.boostAffinity(mu.companionId, 25);
+          const rRes = story.boostRomance(mu.companionId, 25);
+          if (rRes && rRes.unlockedSpecial) grantAchievement('campus_romance');
+          checkMoneyAndLoveMilestones();
+          applyEffectBundle({ energy: 30, minutes: 60 });
+          grantAchievement('movie_buff');
+          spawnEmote(shopGuest.px + 16, shopGuest.py - 26, '🛍️');
+          if (kovac) {
+            kovac.addSystemPost(mu.companionId, '¡Tremenda tarde de cine y compras en San Justo Shopping! 🎬🛍️❤️', day);
+            if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+          }
+          syncQuestsAndNotify();
+          saveGame(true);
+          cb.onInteract(shopGuest.name, '¡La pasé increíble en el Shopping con vos! (+25 afinidad, +25 romance, +30% energía).', function () {
+            startGuestDeparture(shopGuest, '¡Chau! Hermosa tarde en el Shopping 🛍️', 10, 13, function () {
+              if (cb.onBanner) cb.onBanner('👋 ' + shopGuest.name.split(' ')[0] + ' se despidió', 'Salida a San Justo Shopping completada.');
+            });
+          });
+          return true;
+        }
+        // Salida al Arcade & Ciber San Justo
+        if (target.npc && target.npc.interactionKind === 'meetup_arcade' && story) {
+          const day = clock ? clock.getDay() : 1;
+          const arcGuest = target.npc;
+          const mu = story.getActiveMeetup(day);
+          if (!mu || mu.done) {
+            ns.Audio.playClick();
+            cb.onInteract(arcGuest.name, '¡Qué buena partida nos echamos hoy en el Arcade!');
+            return true;
+          }
+          story.completeMeetup(day);
+          story.boostAffinity(mu.companionId, 20);
+          const rRes = story.boostRomance(mu.companionId, 18);
+          if (rRes && rRes.unlockedSpecial) grantAchievement('campus_romance');
+          checkMoneyAndLoveMilestones();
+          applyEffectBundle({ energy: 20, minutes: 40 });
+          spawnEmote(arcGuest.px + 16, arcGuest.py - 26, '🕹️');
+          if (kovac) {
+            kovac.addSystemPost(mu.companionId, '¡Tardaza de Arcade y Trivia en San Justo! Revancha asegurada 🕹️✨', day);
+            if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+          }
+          syncQuestsAndNotify();
+          saveGame(true);
+          cb.onInteract(arcGuest.name, '¡Me re divertí jugando en el Arcade con vos! (+20 afinidad, +18 romance, +20% energía).', function () {
+            startGuestDeparture(arcGuest, '¡Chau! Nos vemos para la revancha 🕹️', 9, 12, function () {
+              if (cb.onBanner) cb.onBanner('👋 ' + arcGuest.name.split(' ')[0] + ' se despidió', 'Salida al Arcade San Justo completada.');
+            });
+          });
+          return true;
+        }
         // Perrito Firulais
         if (target.npc && target.npc.interactionKind === 'pet_dog') {
           if (ns.Audio && ns.Audio.playDogBark) ns.Audio.playDogBark();
@@ -1117,41 +2402,353 @@ window.UNLaM = window.UNLaM || {};
           cb.onInteract('Fabri', target.npc.dialog);
           return true;
         }
-        // Compañeros del Grupo de Estudio (Modo Historia con decisiones)
-        if (target.npc && target.npc.storyId && story) {
-          const nSt = needs ? needs.getState() : { money: 0, inventory: [] };
-          const interaction = story.getInteraction(target.npc.storyId, {
-            day: clock ? clock.getDay() : 1,
-            money: nSt.money
+        // Invitado en tu departamento (después del plan se despide y se va caminando por la puerta)
+        if (target.npc && target.npc.interactionKind === 'home_guest' && story && cb.onChoiceDialogue) {
+          const guestId = target.npc.storyId;
+          const guestNpc = target.npc;
+          const day = clock ? clock.getDay() : 1;
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: guestNpc.name + ' · En tu departamento',
+            text: '¡Qué cómodo tu depto! ¿Qué plan pintamos ahora?',
+            choices: [
+              { idx: 0, label: '🎬 Ver una peli en la TV (+25% energía, +15 afinidad, +12 romance)', locked: false },
+              { idx: 1, label: '🍳 Cocinar juntos (+40% hambre, +12 afinidad, +10 romance)', locked: false },
+              { idx: 2, label: '💘 Charlar cerquita en el sillón (+20 romance, +10 afinidad)', locked: false }
+            ]
+          }, function (idx) {
+            grantAchievement('home_host');
+            const affs = [15, 12, 10];
+            const roms = [12, 10, 20];
+            story.boostAffinity(guestId, affs[idx] || 12);
+            const rRes = story.boostRomance(guestId, roms[idx] || 10);
+            if (rRes && rRes.unlockedSpecial) grantAchievement('campus_romance');
+            checkMoneyAndLoveMilestones();
+            if (idx === 0) applyEffectBundle({ energy: 25, minutes: 45 });
+            else if (idx === 1) applyEffectBundle({ hunger: 40, energy: 10, minutes: 40 });
+            else applyEffectBundle({ energy: 15, minutes: 30 });
+            spawnEmote(guestNpc.px + 16, guestNpc.py - 26, idx === 2 ? '❤️' : '💕');
+            if (kovac) {
+              kovac.addSystemPost(guestId, '¡Qué buen rato pasamos en tu depto! Tenemos que repetir pronto 🏠✨', day);
+              if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+            }
+            story.clearHomeGuest();
+            syncQuestsAndNotify();
+            saveGame(true);
+            const msg = idx === 2
+              ? 'Me re gustó pasar este rato así con vos… ya me voy yendo que se hace tarde 💕'
+              : '¡Alto plan! Me encantó venir a tu depto. Ya me voy yendo así descansás, ¡chau!';
+            cb.onInteract(guestNpc.name, msg, function () {
+              startGuestDeparture(guestNpc, '¡Chau! Nos vemos en la facu 👋', 7, 10, function () {
+                if (cb.onBanner) cb.onBanner('👋 ' + guestNpc.name.split(' ')[0] + ' se fue a casa', 'Podés volver a invitar a alguien otro día.');
+              });
+            });
           });
-          if (interaction && interaction.choices && cb.onChoiceDialogue) {
-            ns.Audio.playInteract();
-            cb.onChoiceDialogue(interaction, function (choiceIdx) {
-              const res = story.applyChoice(interaction.storyId, choiceIdx, interaction.eventKey, clock ? clock.getDay() : 1);
-              if (!res) return;
-              const eff = res.effects || {};
-              if (needs && (eff.money || eff.hunger || eff.energy || eff.bladder)) {
-                needs.adjustStats(eff);
-                warnedLow.hunger = needs.getState().lowHunger;
-                warnedLow.energy = needs.getState().lowEnergy;
-                warnedLow.bladder = needs.getState().lowBladder;
-                if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+          return true;
+        }
+        // Tano en Pizzería & Bar El Farol (Comprar pizza o trabajar turno laboral)
+        if (target.npc && target.npc.interactionKind === 'bar_tano' && cb.onChoiceDialogue) {
+          const day = clock ? clock.getDay() : 1;
+          const canShift = !!(story && story.canDoActivity('bar_shift', day));
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: 'Tano · Pizzería & Bar El Farol',
+            text: target.npc.dialog,
+            choices: [
+              { idx: 0, label: '🍕 Ver carta de pizzas y bebidas', locked: false },
+              {
+                idx: 1,
+                label: canShift ? '💼 Trabajar turno 1.5h (+$3.500, -18% energía, -10% hambre)' : '💼 Ya hiciste tu turno de hoy',
+                locked: !canShift
               }
-              if (clock && eff.minutes) {
-                clock.addMinutes(eff.minutes);
-                syncAcademicsAndNotify();
-                if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
-              }
-              if (academics && eff.libraryBoostSubject && eff.libraryBoostHours) {
-                academics.studyInLibrary(eff.libraryBoostSubject, false, eff.libraryBoostHours);
-                if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
-              }
+            ]
+          }, function (idx) {
+            if (idx === 0 && cb.onOpenShop) {
+              cb.onOpenShop('bar_el_farol');
+              return;
+            }
+            if (idx === 1 && canShift && story) {
+              story.markActivityDone('bar_shift', day);
+              story.recordAction('bar_shift', 1);
+              let barPay = 3500;
+              if (needs && needs.hasUpgrade('powerbank')) barPay = Math.round(barPay * 1.25);
+              applyEffectBundle({ money: barPay, energy: -18, hunger: -10, minutes: 90 });
+              grantAchievement('bar_worker');
               syncQuestsAndNotify();
               saveGame(true);
-              let extra = ' (+' + res.affinityGain + ' afinidad)';
-              if (res.rankUp) extra += ' · 🎉 ¡Rango ' + res.newRank + '!';
-              if (res.perkUnlocked) extra += ' · ⭐ Ventaja desbloqueada: ' + res.perkUnlocked;
-              cb.onInteract(res.speaker, res.reply + extra);
+              cb.onInteract('Tano', '¡Laburaste bárbaro, campeón/a! Acá tenés tu pago de +$' + barPay + '. ¡Cuando quieras volvés!');
+            }
+          });
+          return true;
+        }
+        // Cita de pizza en El Farol (después de cenar también se despide y se va)
+        if (target.npc && target.npc.interactionKind === 'meetup_bar' && story) {
+          const day = clock ? clock.getDay() : 1;
+          const barGuest = target.npc;
+          const mu = story.getActiveMeetup(day);
+          if (!mu || mu.done) {
+            ns.Audio.playClick();
+            cb.onInteract(barGuest.name, '¡Qué rica estuvo la pizza! Ya me voy yendo.');
+            return true;
+          }
+          story.completeMeetup(day);
+          story.recordAction('pizza_date', 1);
+          story.boostAffinity(mu.companionId, 22);
+          const rRes = story.boostRomance(mu.companionId, 22);
+          if (rRes && rRes.unlockedSpecial) grantAchievement('campus_romance');
+          checkMoneyAndLoveMilestones();
+          applyEffectBundle({ hunger: 35, energy: 20, minutes: 45 });
+          grantAchievement('pizza_date');
+          spawnEmote(barGuest.px + 16, barGuest.py - 26, '❤️');
+          if (kovac) {
+            kovac.addSystemPost(mu.companionId, '¡Mejor pizza de San Justo en El Farol con la mejor compañía! 🍕❤️', day);
+            if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+          }
+          syncQuestsAndNotify();
+          saveGame(true);
+          cb.onInteract(barGuest.name, '¡Qué buena noche en El Farol! La muzza increíble y vos aún mejor ❤️ (+22 afinidad, +22 romance).', function () {
+            startGuestDeparture(barGuest, '¡Chau! Hermosa salida 🍕❤️', 8, 11, function () {
+              if (cb.onBanner) cb.onBanner('👋 ' + barGuest.name.split(' ')[0] + ' se despidió', 'Salida a Pizzería El Farol completada.');
+            });
+          });
+          return true;
+        }
+        // Anfitrión en casa de amigo
+        if (target.npc && target.npc.interactionKind === 'friend_house_host' && story && cb.onChoiceDialogue) {
+          ns.Audio.playInteract();
+          cb.onChoiceDialogue({
+            speaker: target.npc.name + ' · En su casa',
+            text: '¡Ya tengo los apuntes en la mesa! ¿Qué hacemos?',
+            choices: [
+              { idx: 0, label: '📚 Estudiar en la mesa (+2h Biblio, +5 pts, +18 afinidad)', locked: false },
+              { idx: 1, label: '💘 Tirar onda mientras toman mate', locked: false }
+            ]
+          }, function (idx) {
+            if (idx === 0) {
+              const day = clock ? clock.getDay() : 1;
+              if (!story.canStudyAtFriendHouse(day)) {
+                cb.onInteract(target.npc.name, 'Ya estudiamos un montón acá hoy. ¡Mañana seguimos!');
+                return;
+              }
+              story.markFriendHouseStudied(day);
+              const cs = academics ? academics.getCurrentSubject() : null;
+              if (cs && academics) {
+                academics.studyInLibrary(cs.id, true, 2);
+                academics.addTutorBoost(cs.id, 5);
+                if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+              }
+              story.boostAffinity(target.npc.storyId, 18);
+              story.boostRomance(target.npc.storyId, 10);
+              applyEffectBundle({ energy: -18, hunger: -18, minutes: 90 });
+              grantAchievement('friend_house_study');
+              syncQuestsAndNotify();
+              saveGame(true);
+              cb.onInteract(target.npc.name, '¡Tremendo avance! +2h Biblioteca, +5 pts comprensión y +18 afinidad.');
+            } else {
+              const fl = story.applyFlirt(target.npc.storyId, 2, clock ? clock.getDay() : 1);
+              if (fl) {
+                spawnEmote(target.npc.px + 16, target.npc.py - 26, '💕');
+                if (fl.unlockedSpecial) grantAchievement('campus_romance');
+                syncQuestsAndNotify();
+                saveGame(true);
+                cb.onInteract(fl.speaker, fl.reply);
+              }
+            }
+          });
+          return true;
+        }
+        // Juntada en Biblioteca
+        if (target.npc && target.npc.interactionKind === 'meetup_biblioteca' && story) {
+          const day = clock ? clock.getDay() : 1;
+          const mu = story.getActiveMeetup(day);
+          if (!mu || mu.done) {
+            ns.Audio.playClick();
+            cb.onInteract(target.npc.name, '¡Ya hicimos la juntada de hoy en la Biblioteca! Podés seguir estudiando en las mesas.');
+            return true;
+          }
+          story.completeMeetup(day);
+          const cs = academics ? academics.getCurrentSubject() : null;
+          if (cs && academics) {
+            academics.studyInLibrary(cs.id, true, 2.5);
+            academics.addTutorBoost(cs.id, 6);
+            if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+          }
+          story.boostAffinity(mu.companionId, 18);
+          story.boostAffinity('mica', 12);
+          applyEffectBundle({ energy: -20, hunger: -16, bladder: -14, minutes: 90 });
+          grantAchievement('library_squad');
+          spawnEmote(target.npc.px + 16, target.npc.py - 26, '✨');
+          if (kovac) {
+            kovac.addSystemPost(mu.companionId, '¡Qué buen grupo armamos hoy en la Biblioteca Leopoldo Marechal! 📚💪', day);
+            if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+          }
+          syncQuestsAndNotify();
+          saveGame(true);
+          cb.onInteract('📚 ¡Juntada completada!', 'Estudiaron 90 min en grupo: +2.5h Biblioteca, +6 pts comprensión y afinidad grupal arriba.');
+          return true;
+        }
+        // Salida a Plaza de San Justo
+        if (target.npc && target.npc.interactionKind === 'meetup_plaza' && story) {
+          const day = clock ? clock.getDay() : 1;
+          const mu = story.getActiveMeetup(day);
+          if (!mu || mu.done) {
+            ns.Audio.playClick();
+            cb.onInteract(target.npc.name, '¡Qué lindo ratito pasamos hoy en la Plaza de San Justo!');
+            return true;
+          }
+          story.completeMeetup(day);
+          story.boostAffinity(mu.companionId, 18);
+          const rRes = story.boostRomance(mu.companionId, 14);
+          if (rRes && rRes.unlockedSpecial) grantAchievement('campus_romance');
+          applyEffectBundle({ energy: 25, hunger: 10, minutes: 45 });
+          spawnEmote(target.npc.px + 16, target.npc.py - 26, '💕');
+          if (kovac) {
+            kovac.addSystemPost(mu.companionId, '¡Tarde inolvidable en la Plaza de San Justo! 🌳🧉', day);
+            if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+          }
+          syncQuestsAndNotify();
+          saveGame(true);
+          cb.onInteract(target.npc.name, '¡Me re encantó venir a despejar a la Plaza con vos! (+25% energía, +18 afinidad, +14 romance).');
+          return true;
+        }
+        // Compañeros del Grupo de Estudio (Modo Historia + Charla profunda + Coquetear + Planes)
+        if (target.npc && target.npc.storyId && story) {
+          const cid = target.npc.storyId;
+          const day = clock ? clock.getDay() : 1;
+          const nSt = needs ? needs.getState() : { money: 0, inventory: [] };
+          const interaction = story.getInteraction(cid, { day, money: nSt.money });
+          const openStoryInteraction = function () {
+            if (interaction && interaction.choices && cb.onChoiceDialogue) {
+              cb.onChoiceDialogue(interaction, function (choiceIdx) {
+                const res = story.applyChoice(interaction.storyId, choiceIdx, interaction.eventKey, day);
+                if (!res) return;
+                applyEffectBundle(res.effects);
+                syncQuestsAndNotify();
+                saveGame(true);
+                let extra = ' (+' + res.affinityGain + ' afinidad)';
+                if (res.rankUp) extra += ' · 🎉 ¡Rango ' + res.newRank + '!';
+                if (res.perkUnlocked) extra += ' · ⭐ Ventaja desbloqueada: ' + res.perkUnlocked;
+                cb.onInteract(res.speaker, res.reply + extra);
+              });
+            } else if (story.getDeepChatTopics) {
+              const deep = story.getDeepChatTopics(cid);
+              cb.onChoiceDialogue(deep, function (idx) {
+                const ch = deep.choices[idx] || deep.choices[0];
+                story.boostAffinity(cid, ch.aff || 8);
+                syncQuestsAndNotify();
+                saveGame(true);
+                cb.onInteract(deep.speaker, ch.reply + ' (+' + (ch.aff || 8) + ' afinidad)');
+              });
+            }
+          };
+
+          if (interaction && interaction.isRankEvent && cb.onChoiceDialogue) {
+            ns.Audio.playInteract();
+            openStoryInteraction();
+            return true;
+          }
+
+          if (cb.onChoiceDialogue) {
+            ns.Audio.playInteract();
+            triggerDailyChallenge('dc_social');
+            const gifts = needs && needs.getGifts ? needs.getGifts() : [];
+            const menuChoices = [
+              { idx: 0, label: '💬 Charlar / Encuentro del día', locked: false },
+              { idx: 1, label: '💘 Coquetear / Tirar onda', locked: false },
+              { idx: 2, label: '📅 Planes (Casa / Depto / Biblio / Plaza / Bar / Arcade)', locked: false }
+            ];
+            if (gifts.length > 0) {
+              menuChoices.push({ idx: 3, label: '🎁 Dar un regalo (' + gifts.length + ' disp.)', locked: false });
+            }
+            cb.onChoiceDialogue({
+              speaker: target.npc.name,
+              text: '¿Qué querés hacer con ' + target.npc.name.split(' ')[0] + '?',
+              choices: menuChoices
+            }, function (menuIdx) {
+              if (menuIdx === 0) {
+                openStoryInteraction();
+              } else if (menuIdx === 1) {
+                const flOpts = story.getFlirtOptions(cid);
+                cb.onChoiceDialogue(flOpts, function (fIdx) {
+                  const fl = story.applyFlirt(cid, fIdx, day);
+                  if (!fl) return;
+                  spawnEmote(target.npc.px + 16, target.npc.py - 26, '💕');
+                  if (fl.unlockedSpecial) grantAchievement('campus_romance');
+                  checkMoneyAndLoveMilestones();
+                  if (ns.Audio.playSwish) ns.Audio.playSwish();
+                  syncQuestsAndNotify();
+                  saveGame(true);
+                  cb.onInteract(fl.speaker, fl.reply);
+                });
+              } else if (menuIdx === 3 && gifts.length > 0) {
+                cb.onChoiceDialogue({
+                  speaker: '🎁 Elegí un regalo para ' + target.npc.name.split(' ')[0],
+                  text: '¿Qué obsequio de tu mochila querés darle?',
+                  choices: gifts.map(function (g, gIdx) {
+                    return { idx: gIdx, label: g.icon + ' ' + g.name + ' (x' + g.qty + ' · +' + g.affinity + ' afinidad, +' + g.romance + ' romance)', locked: false };
+                  })
+                }, function (gIdx) {
+                  const gift = gifts[gIdx] || gifts[0];
+                  const cons = needs.consumeItem(gift.id);
+                  if (!cons.ok) return;
+                  story.boostAffinity(cid, gift.affinity);
+                  const rRes = story.boostRomance(cid, gift.romance);
+                  story.recordAction('gift_given', 1);
+                  grantAchievement('gift_giver');
+                  if (rRes && rRes.unlockedSpecial) grantAchievement('campus_romance');
+                  checkMoneyAndLoveMilestones();
+                  spawnEmote(target.npc.px + 16, target.npc.py - 26, '🎁');
+                  if (ns.Audio.playAchievement) ns.Audio.playAchievement();
+                  if (kovac) {
+                    kovac.addSystemPost(cid, '¡Me acaban de regalar ' + gift.icon + ' ' + gift.name + '! Qué buen detalle ❤️', day);
+                    if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+                  }
+                  if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
+                  syncQuestsAndNotify();
+                  saveGame(true);
+                  cb.onInteract(target.npc.name, '¡Nooo, qué hermoso detalle! Me encantó el ' + gift.name + ' 💕 (+' + gift.affinity + ' afinidad, +' + gift.romance + ' romance).');
+                });
+              } else {
+                cb.onChoiceDialogue({
+                  speaker: '📅 Organizar plan con ' + target.npc.name.split(' ')[0],
+                  text: '¿Adónde vamos hoy?',
+                  choices: [
+                    { idx: 0, label: '🏡 Estudiar en su casa (+2h Biblio, +5 pts)', locked: false },
+                    { idx: 1, label: '🔑 Invitar a mi departamento', locked: false },
+                    { idx: 2, label: '📚 Biblio / 🌳 Plaza / 🍕 El Farol / 🕹️ Arcade', locked: false }
+                  ]
+                }, function (pIdx) {
+                  if (pIdx === 0) planHangout('friend_house', cid);
+                  else if (pIdx === 1) planHangout('home_guest', cid);
+                  else {
+                    cb.onChoiceDialogue({
+                      speaker: 'Elegir destino',
+                      text: '¿Qué plan elegís?',
+                      choices: [
+                        { idx: 0, label: '📚 Juntada en Biblioteca Leopoldo Marechal', locked: false },
+                        { idx: 1, label: '🌳 Salida a la Plaza de San Justo', locked: false },
+                        { idx: 2, label: '🍕 Pizza en El Farol / 🕹️ Arcade San Justo', locked: false }
+                      ]
+                    }, function (dIdx) {
+                      if (dIdx === 0) planHangout('biblioteca', cid);
+                      else if (dIdx === 1) planHangout('plaza', cid);
+                      else {
+                        cb.onChoiceDialogue({
+                          speaker: 'San Justo · Salidas',
+                          text: '¿Adónde vamos?',
+                          choices: [
+                            { idx: 0, label: '🍕 Pizzería & Bar El Farol', locked: false },
+                            { idx: 1, label: '🕹️ Arcade & Ciber San Justo', locked: false },
+                            { idx: 2, label: '🛍️ San Justo Shopping (Cine)', locked: false }
+                          ]
+                        }, function (aIdx) {
+                          planHangout(aIdx === 0 ? 'bar' : (aIdx === 1 ? 'arcade' : 'shopping'), cid);
+                        });
+                      }
+                    });
+                  }
+                });
+              }
             });
             return true;
           }
@@ -1355,7 +2952,19 @@ window.UNLaM = window.UNLaM || {};
     }
 
     function startBusCommute(direction, afterOpts) {
-      if (commuteSeq || transition) return;
+      if (commuteSeq) return;
+      if (transition) {
+        if (transition.phase === 'in') {
+          transition = null;
+        } else {
+          return;
+        }
+      }
+      if (dailyEventTimer) {
+        clearTimeout(dailyEventTimer);
+        dailyEventTimer = null;
+      }
+      clearAllInputs();
       const opts = afterOpts || {};
       let targetScene = 'departamento';
       let targetX = 7, targetY = 8, targetDir = DIR.UP;
@@ -1363,6 +2972,7 @@ window.UNLaM = window.UNLaM || {};
       let bannerTitle = '🏠 De vuelta en tu departamento';
       let bannerSub = 'Viaje en colectivo Línea 620 finalizado';
 
+      const hasBike = !!(needs && needs.hasUpgrade && needs.hasUpgrade('bicicleta'));
       if (direction === 'to_unlam' || direction === 'campus_exterior') {
         targetScene = 'campus_exterior';
         targetX = 24; targetY = 108; targetDir = DIR.UP;
@@ -1375,6 +2985,28 @@ window.UNLaM = window.UNLaM || {};
         totalMin = 15;
         bannerTitle = '🌳 Plaza de San Justo';
         bannerSub = 'Plaza Gral. San Martín · Peatonal Arieta';
+      } else if (direction === 'shopping_san_justo') {
+        targetScene = 'shopping_san_justo';
+        targetX = 10; targetY = 12; targetDir = DIR.UP;
+        totalMin = 15;
+        bannerTitle = '🛍️ San Justo Shopping';
+        bannerSub = 'Ruta 3 & Arieta · Cine, Comidas y Tech';
+      } else if (direction === 'estacion_san_justo') {
+        targetScene = 'estacion_san_justo';
+        targetX = 9; targetY = 11; targetDir = DIR.UP;
+        totalMin = 15;
+        bannerTitle = '🚂 Estación San Justo';
+        bannerSub = 'Andén Haedo–Temperley · Feria de Libros y Refugio';
+      } else if (direction === 'parque_san_justo') {
+        targetScene = 'parque_san_justo';
+        targetX = 11; targetY = 13; targetDir = DIR.UP;
+        totalMin = 15;
+        bannerTitle = '🌳 Parque San Justo';
+        bannerSub = 'Truco, Parrilla Don Tito y Glorieta Freestyle';
+      }
+      if (hasBike) {
+        totalMin = Math.max(8, Math.round(totalMin / 2));
+        bannerSub = '🚲 Viaje rápido con tu Bicicleta · ' + bannerSub;
       }
 
       commuteSeq = {
@@ -1403,9 +3035,14 @@ window.UNLaM = window.UNLaM || {};
       const remaining = c.totalMin - c.appliedMin;
       if (clock && remaining > 0) {
         clock.addMinutes(remaining);
-        if (needs) needs.advance(remaining, { isRunning: false, isNight: ns.Time.getPhase(clock.getMinutes()).id === 'night' });
+        if (needs) {
+          needs.advance(remaining, { isRunning: false, isNight: ns.Time.getPhase(clock.getMinutes()).id === 'night' });
+          if (needs.getState().energy <= 0) needs.adjustStats({ energy: 1 });
+        }
       }
       commuteSeq = null;
+      transition = null;
+      clearAllInputs();
       returnStack.length = 0;
       if (clock && cb.onClockUpdate) cb.onClockUpdate(clock.getState());
       if (needs && cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
@@ -1424,7 +3061,10 @@ window.UNLaM = window.UNLaM || {};
       if (clock && stepMin > 0) {
         clock.addMinutes(stepMin);
         commuteSeq.appliedMin = wantMin;
-        if (needs) needs.advance(stepMin, { isRunning: false, isNight: ns.Time.getPhase(clock.getMinutes()).id === 'night' });
+        if (needs) {
+          needs.advance(stepMin, { isRunning: false, isNight: ns.Time.getPhase(clock.getMinutes()).id === 'night' });
+          if (needs.getState().energy <= 0) needs.adjustStats({ energy: 1 });
+        }
         if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
         if (needs && cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
       }
@@ -1602,7 +3242,7 @@ window.UNLaM = window.UNLaM || {};
       ctx.fillStyle = '#f5b82e';
       ctx.font = 'bold 16px "Courier New", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(c.dir === 'to_unlam' ? '🚌 Colectivo 620 · Yendo a la UNLaM' : '🚌 Colectivo 620 · Volviendo a casa', vw / 2, panelY + 22);
+      ctx.fillText(c.bannerTitle ? ('🚌 Colectivo 620 · ' + c.bannerTitle.replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\s*/u, '')) : '🚌 Colectivo 620', vw / 2, panelY + 22);
       ctx.fillStyle = '#dbe8f8';
       ctx.font = 'bold 12px "Courier New", monospace';
       const timeStr = clock ? clock.getState().formatted : '';
@@ -1733,6 +3373,7 @@ window.UNLaM = window.UNLaM || {};
             cb.onBanner('😴 Te quedaste dormido/a en casa', 'Despertaste a las 05:00 al 100% energía' + (allowance ? ' (+$' + allowance + ')' : ''));
           }
         }
+        transition = null;
         transitionTo('departamento', { x: 3, y: 3, dir: DIR.DOWN });
         return;
       }
@@ -1943,6 +3584,12 @@ window.UNLaM = window.UNLaM || {};
 
     function update(dt) {
       if (portalCooldown > 0) portalCooldown -= dt;
+      if (photoFlashAlpha > 0) photoFlashAlpha = Math.max(0, photoFlashAlpha - dt * 2.8);
+      for (let e = floatingEmotes.length - 1; e >= 0; e--) {
+        floatingEmotes[e].y -= dt * 28;
+        floatingEmotes[e].timer -= dt;
+        if (floatingEmotes[e].timer <= 0) floatingEmotes.splice(e, 1);
+      }
 
       if (transition) {
         if (transition.phase === 'out') {
@@ -2001,7 +3648,9 @@ window.UNLaM = window.UNLaM || {};
           const ph = ns.Time.getPhase(curMin);
           needs.advance(deltaMin, {
             isRunning: player.moving && isRunningNow,
-            isNight: ph.id === 'night'
+            isNight: ph.id === 'night',
+            isFit: !!(story && story.isFitToday(clock.getDay())),
+            isSportClub: !!(story && story.hasClub('deporte'))
           });
           const nst = needs.getState();
           if (nst.lowHunger && !warnedLow.hunger) {
@@ -2029,7 +3678,7 @@ window.UNLaM = window.UNLaM || {};
           return;
         }
         const m = clock.getMinutes();
-        if (currentScene.id !== 'departamento' && currentScene.id !== 'plaza_san_justo') {
+        if (currentScene.id !== 'departamento' && currentScene.id !== 'plaza_san_justo' && currentScene.id !== 'bar_san_justo' && currentScene.id !== 'arcade_san_justo' && currentScene.id !== 'shopping_san_justo' && currentScene.id !== 'estacion_san_justo' && currentScene.id !== 'parque_san_justo' && currentScene.id !== 'casa_amigo') {
           if (ns.Time.isCurfewWarning(m) && warnedCurfewDay !== clock.getDay()) {
             warnedCurfewDay = clock.getDay();
             if (cb.onBanner) {
@@ -2045,6 +3694,41 @@ window.UNLaM = window.UNLaM || {};
 
       updateNPCs(dt);
       updateMorningRush(dt);
+
+      // Si hay un invitado despidiéndose, caminar hacia la puerta y desaparecer
+      if (guestLeaveSeq) {
+        const gn = guestLeaveSeq.npc;
+        const gdx = guestLeaveSeq.goalX - gn.px;
+        const gdy = guestLeaveSeq.goalY - gn.py;
+        const gdist = Math.hypot(gdx, gdy);
+        if (gdist <= 6) {
+          if (ns.Audio && ns.Audio.playDoor) ns.Audio.playDoor();
+          const idxRemove = currentScene.npcs.indexOf(gn);
+          if (idxRemove !== -1) currentScene.npcs.splice(idxRemove, 1);
+          const doneCb = guestLeaveSeq.onComplete;
+          guestLeaveSeq = null;
+          if (doneCb) doneCb();
+        } else {
+          const step = Math.min(gdist, 118 * dt);
+          gn.px += (gdx / gdist) * step;
+          gn.py += (gdy / gdist) * step;
+          gn.x = Math.round(gn.px / TILE);
+          gn.y = Math.round(gn.py / TILE);
+          if (Math.abs(gdx) >= Math.abs(gdy)) gn.dir = gdx < 0 ? DIR.LEFT : DIR.RIGHT;
+          else gn.dir = gdy < 0 ? DIR.UP : DIR.DOWN;
+          gn.walkTimer = (gn.walkTimer || 0) + dt * 1.2;
+          gn.frame = Math.floor(gn.walkTimer * 6) % 4;
+        }
+      } else if (currentScene.id === 'departamento' && clock && clock.getMinutes() >= 22 * 60 + 15) {
+        // Si ya son las 22:15 el invitado se va solo a su casa para no quedarse a dormir
+        const lateGuest = currentScene.npcs.find(function (n) { return n.interactionKind === 'home_guest'; });
+        if (lateGuest) {
+          if (story) story.clearHomeGuest();
+          startGuestDeparture(lateGuest, '¡Se hicieron las 22:15! Me tomo el 620, chau 👋', 7, 10, function () {
+            if (cb.onBanner) cb.onBanner('👋 Tu visita se fue por la hora', 'Ya son las 22:15, mejor descansar pronto.');
+          });
+        }
+      }
 
       // Lluvia dinámica en exterior
       if (clock && currentScene.isOutdoor) {
@@ -2075,7 +3759,9 @@ window.UNLaM = window.UNLaM || {};
       const isRunning = isRunningNow;
       const nState = needs ? needs.getState() : null;
       const tiredMul = nState && (nState.hunger <= 15 || nState.bladder <= 15) ? 0.85 : 1;
-      const speed = (isRunning ? 210 : 128) * tiredMul;
+      const bikeMul = (currentScene.isOutdoor && needs && needs.hasUpgrade && needs.hasUpgrade('bicicleta')) ? 1.22 : 1;
+      const shoeMul = (needs && needs.hasUpgrade && needs.hasUpgrade('zapatillas')) ? 1.18 : 1;
+      const speed = (isRunning ? 210 : 128) * tiredMul * bikeMul * shoeMul;
 
       if (dx !== 0 || dy !== 0) {
         if (dx !== 0 && dy !== 0) {
@@ -2169,6 +3855,7 @@ window.UNLaM = window.UNLaM || {};
       // Props
       for (let i = 0; i < currentScene.props.length; i++) {
         const p = currentScene.props[i];
+        if (p.kind === ns.PROP.COLLECTIBLE_PIN && story && p.interact && p.interact.pinId && story.hasPin(p.interact.pinId)) continue;
         if (p.x < startX - 1 || p.x > endX + 1 || p.y < startY - 1 || p.y > endY + 1) continue;
         drawables.push({
           sortY: (p.y + 1) * TILE - (p.solid ? 0 : 100),
@@ -2189,9 +3876,12 @@ window.UNLaM = window.UNLaM || {};
           draw: function () {
             if (npc.spriteKind === 'dog' && ns.Character.drawDogSprite) {
               ns.Character.drawDogSprite(ctx, npc.dir, npc.frame || 0, npx, npy + 4);
+            } else if (npc.spriteKind === 'cat' && ns.Character.drawCatSprite) {
+              ns.Character.drawCatSprite(ctx, npc.dir, npc.frame || 0, npx, npy + 6);
             } else {
               if (!npc.sheet) npc.sheet = ns.Character.buildCharacterSheet(npc.config);
-              ns.Character.drawCharacterFrame(ctx, npc.sheet, npc.dir, npc.frame || 0, npx - 2, npy - 16, 1.5);
+              const sitOffset = npc.sitting ? 5 : 0;
+              ns.Character.drawCharacterFrame(ctx, npc.sheet, npc.dir, npc.frame || 0, npx - 2, npy - 16 + sitOffset, 1.5);
             }
           }
         });
@@ -2377,6 +4067,13 @@ window.UNLaM = window.UNLaM || {};
           ctx.fillText(npc.activity, Math.round(npx), Math.round(by + bh / 2));
         }
       }
+      for (let i = 0; i < floatingEmotes.length; i++) {
+        const em = floatingEmotes[i];
+        ctx.font = '18px sans-serif';
+        ctx.globalAlpha = Math.max(0, Math.min(1, em.timer));
+        ctx.fillText(em.text, Math.round(em.x), Math.round(em.y));
+        ctx.globalAlpha = 1;
+      }
       ctx.restore();
 
       // Clima exterior (nublado / lluvia de San Justo)
@@ -2402,6 +4099,10 @@ window.UNLaM = window.UNLaM || {};
 
       if (transition && transition.alpha > 0) {
         ctx.fillStyle = 'rgba(0,0,0,' + transition.alpha.toFixed(3) + ')';
+        ctx.fillRect(0, 0, vw, vh);
+      }
+      if (photoFlashAlpha > 0.01) {
+        ctx.fillStyle = 'rgba(255,255,255,' + photoFlashAlpha.toFixed(3) + ')';
         ctx.fillRect(0, 0, vw, vh);
       }
 
@@ -2445,8 +4146,13 @@ window.UNLaM = window.UNLaM || {};
       lastTime = performance.now();
       requestAnimationFrame(loop);
       window.addEventListener('resize', resize);
+      window.addEventListener('orientationchange', resize);
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', resize);
+      }
       window.addEventListener('keydown', onKeyDown);
       window.addEventListener('keyup', onKeyUp);
+      window.addEventListener('blur', clearAllInputs);
       if (cb.onSceneChange) {
         cb.onSceneChange(currentScene, getCampusPosition());
       }
@@ -2477,7 +4183,7 @@ window.UNLaM = window.UNLaM || {};
       setInputLocked: function (locked) {
         inputLocked = locked;
         if (locked) {
-          Object.keys(keys).forEach(function (k) { keys[k] = false; });
+          clearAllInputs();
         }
       },
       setTouchDir: function (dir, pressed) {
@@ -2503,8 +4209,15 @@ window.UNLaM = window.UNLaM || {};
         syncAcademicsAndNotify();
         let bonus = 0;
         if (needs) {
-          const extra = (story && story.hasPerk('extra_allowance')) ? 1500 : 0;
+          const extra = ((story && story.hasPerk('extra_allowance')) ? 1500 : 0) + ((story && story.hasClub('arte')) ? 1000 : 0);
           bonus = needs.sleepRecovery(isNewDay, extra);
+          const interest = needs.getLastBankInterest ? needs.getLastBankInterest() : 0;
+          if (interest > 0 && story) {
+            story.recordAction('bank_interest', interest);
+            if (needs.getState().bankInterestEarned >= 1000) grantAchievement('smart_investor');
+            syncQuestsAndNotify();
+            if (cb.onBanner) cb.onBanner('🏦 Interés Plazo Fijo (+8%)', 'Tu cuenta en el Banco UNLaM ganó +$' + interest);
+          }
           warnedLow = { hunger: false, energy: false, bladder: false };
           if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
         }
@@ -2527,7 +4240,7 @@ window.UNLaM = window.UNLaM || {};
         warnedCurfewDay = -1;
         let bonus = 0;
         if (needs) {
-          const extra = (story && story.hasPerk('extra_allowance')) ? 1500 : 0;
+          const extra = ((story && story.hasPerk('extra_allowance')) ? 1500 : 0) + ((story && story.hasClub('arte')) ? 1000 : 0);
           bonus = needs.sleepRecovery(daysSlept > 0, extra);
           warnedLow = { hunger: false, energy: false, bladder: false };
           if (cb.onNeedsUpdate) cb.onNeedsUpdate(needs.getState());
@@ -2562,12 +4275,33 @@ window.UNLaM = window.UNLaM || {};
       buyItem: function (shopType, itemId) {
         if (!needs) return { ok: false, reason: 'Sistema no disponible' };
         let discount = 1;
+        const isWeekend = !!(clock && clock.getState().isWeekend);
         if (shopType === 'kiosco_plaza' && story && story.hasPerk('plaza_discount')) discount = 0.75;
         else if ((shopType === 'buffet' || shopType === 'copiado') && story && story.hasPerk('discount')) discount = 0.75;
+        if (isWeekend && (shopType === 'kiosco_plaza' || shopType === 'bar_el_farol' || shopType === 'arcade_kiosco' || shopType === 'shopping_food' || shopType === 'parrilla_parque')) {
+          discount = Math.min(discount, 0.8);
+        }
         const res = needs.buyItem(shopType, itemId, discount);
         if (res.ok) {
+          if (res.item && res.item.effects) triggerDailyChallenge('dc_food');
           if (story) {
-            story.recordAction((shopType === 'buffet' || shopType === 'kiosco_plaza') ? 'bought_buffet' : 'bought_apunte', 1);
+            if (shopType === 'feria_libros' && res.item.kind === 'gear' && academics) {
+              const subjMap = { libro_algebra: 'matematica', libro_geometria: 'geometria', libro_oratoria: 'seminario' };
+              const sid = subjMap[res.item.id];
+              if (sid) {
+                academics.studyInLibrary(sid, false, 2);
+                academics.addTutorBoost(sid, 4);
+                if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
+              }
+              story.recordAction('book_bought', 1);
+              grantAchievement('bookworm');
+              awardXP(25);
+            } else if (shopType === 'bazar_arieta' || ((shopType === 'arcade_kiosco' || shopType === 'shopping_tech') && res.item.kind === 'gear')) {
+              story.recordAction('bought_upgrade', 1);
+              grantAchievement('home_upgrades');
+            } else if (res.item.kind !== 'gift') {
+              story.recordAction((shopType === 'buffet' || shopType === 'kiosco_plaza' || shopType === 'arcade_kiosco' || shopType === 'shopping_food' || shopType === 'carrito_estacion') ? 'bought_buffet' : 'bought_apunte', 1);
+            }
             syncQuestsAndNotify();
           }
           warnedLow.hunger = needs.getState().lowHunger;
@@ -2584,7 +4318,174 @@ window.UNLaM = window.UNLaM || {};
         startBusCommute('plaza_san_justo');
       },
       completeInteractiveClass,
+      planHangout,
+      completeArcadeReflex: function (score) {
+        if (!story || !clock) return { prize: 0, newBest: false, best: score || 0, firstToday: false };
+        const day = clock.getDay();
+        const s = Math.max(0, Math.floor(score || 0));
+        const bestInfo = story.recordArcadeScore(s);
+        if (s >= 12) grantAchievement('arcade_king');
+        const firstToday = story.canDoActivity('arcade', day);
+        let prize = 0;
+        if (firstToday) {
+          story.markActivityDone('arcade', day);
+          prize = 1000 + s * 150;
+          applyEffectBundle({ money: prize, energy: 8, minutes: 20 });
+        } else {
+          applyEffectBundle({ energy: 4, minutes: 10 });
+        }
+        if (kovac && s >= 12) {
+          kovac.addSystemPost('kira', '¡Nuevo crack en Caza-Bugs DIIT! Metió ' + s + ' pts en el Arcade de San Justo 🕹️🔥', day);
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+        }
+        syncQuestsAndNotify();
+        saveGame(true);
+        return { prize, newBest: bestInfo.newBest, best: bestInfo.best, firstToday };
+      },
+      completeArcadeTrivia: function (correct, total) {
+        if (!story || !clock) return { prize: 0, newBest: false, best: correct || 0, firstToday: false, tutorBonus: 0 };
+        const day = clock.getDay();
+        const c = Math.max(0, Math.floor(correct || 0));
+        const bestInfo = story.recordTriviaScore(c);
+        if (c >= 4) grantAchievement('trivia_champ');
+        const firstToday = story.canDoActivity('trivia', day);
+        let prize = 0;
+        let tutorBonus = 0;
+        if (firstToday) {
+          story.markActivityDone('trivia', day);
+          prize = 800 + c * 450;
+          tutorBonus = c >= 4 ? 3 : (c >= 2 ? 1 : 0);
+          applyEffectBundle({ money: prize, energy: 6, tutorPts: tutorBonus, minutes: 20 });
+        } else {
+          applyEffectBundle({ energy: 4, minutes: 10 });
+        }
+        if (kovac && c >= 4) {
+          kovac.addSystemPost('lucho', '¡Impresionante ' + c + '/' + (total || 5) + ' en Trivia UNLaM Express! Cerebro de oro 🧠✨', day);
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+        }
+        syncQuestsAndNotify();
+        saveGame(true);
+        return { prize, newBest: bestInfo.newBest, best: bestInfo.best, firstToday, tutorBonus };
+      },
+      completeArcadeMemory: function (moves) {
+        if (!story || !clock) return { prize: 0, newBest: false, best: moves || 0, firstToday: false, tutorBonus: 0 };
+        const day = clock.getDay();
+        const bestInfo = story.recordMemoryWin(moves);
+        if (moves <= 10) grantAchievement('memory_master');
+        const firstToday = story.canDoActivity('memory', day);
+        let prize = 0;
+        let tutorBonus = 0;
+        if (firstToday) {
+          story.markActivityDone('memory', day);
+          prize = 1400 + (moves <= 10 ? 800 : 0);
+          tutorBonus = 3;
+          applyEffectBundle({ money: prize, energy: 8, tutorPts: tutorBonus, minutes: 20 });
+        } else {
+          applyEffectBundle({ energy: 4, minutes: 10 });
+        }
+        const stRes = story.recordProductiveDay(day);
+        if (stRes.reached5) grantAchievement('streak_5');
+        awardXP(20);
+        syncQuestsAndNotify();
+        saveGame(true);
+        return { prize, newBest: bestInfo.newBest, best: bestInfo.best, firstToday, tutorBonus };
+      },
+      completeArcadeRhythm: function (round) {
+        if (!story || !clock) return { prize: 0, newBest: false, best: round || 0, firstToday: false };
+        const day = clock.getDay();
+        const r = Math.max(0, Math.floor(round || 0));
+        const bestInfo = story.recordRhythmScore(r);
+        if (r >= 5) grantAchievement('rhythm_star');
+        const firstToday = story.canDoActivity('rhythm', day);
+        let prize = 0;
+        if (firstToday) {
+          story.markActivityDone('rhythm', day);
+          prize = 800 + r * 350;
+          applyEffectBundle({ money: prize, energy: 20, minutes: 20 });
+        } else {
+          applyEffectBundle({ energy: 8, minutes: 10 });
+        }
+        awardXP(20);
+        triggerDailyChallenge('dc_game');
+        if (kovac && r >= 5) {
+          kovac.addSystemPost('mora_tren', '¡Tremendo oído en Estación San Justo! Llegó a Ronda ' + r + ' en Ritmo en el Andén 🎵🔥', day);
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+        }
+        syncQuestsAndNotify();
+        saveGame(true);
+        return { prize, newBest: bestInfo.newBest, best: bestInfo.best, firstToday };
+      },
+      completeArcadeTruco: function (won, doubled) {
+        if (!story || !clock) return { prize: 0, wins: 0, firstToday: false };
+        const day = clock.getDay();
+        let wins = story.getState(getStoryContext()).trucoWins || 0;
+        if (won) {
+          story.recordAction('truco_win', 1);
+          wins += 1;
+          if (wins >= 2) grantAchievement('truco_master');
+        }
+        const firstToday = story.canDoActivity('truco', day);
+        let prize = 0;
+        if (firstToday && won) {
+          story.markActivityDone('truco', day);
+          prize = doubled ? 3000 : 1500;
+          applyEffectBundle({ money: prize, energy: 12, minutes: 20 });
+        } else {
+          applyEffectBundle({ energy: won ? 8 : 3, minutes: 15 });
+        }
+        awardXP(won ? 20 : 8);
+        triggerDailyChallenge('dc_game');
+        if (kovac && won) {
+          kovac.addSystemPost('cabezon_truco', '¡Me ganaron una mano de Truco en el Parque' + (doubled ? ' cantando TRUCO!' : '!'), day);
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+        }
+        syncQuestsAndNotify();
+        saveGame(true);
+        return { prize, wins, firstToday };
+      },
+      completeMinigame: function (kind, score, total) {
+        if (!story || !clock) return { prize: 0, newBest: false, firstToday: false };
+        const day = clock.getDay();
+        const bestInfo = story.recordHoopsScore(score);
+        if (score >= 3) grantAchievement('hoops_champ');
+        const firstToday = story.canDoActivity('hoops', day);
+        let prize = 0;
+        if (firstToday) {
+          story.markActivityDone('hoops', day);
+          prize = 1200 + (score >= 4 ? 800 : 0) + (score === 5 ? 500 : 0) + (story.hasClub('deporte') ? 500 : 0);
+          applyEffectBundle({ money: prize, energy: 12, minutes: 20 });
+        } else {
+          applyEffectBundle({ energy: 6, minutes: 10 });
+        }
+        if (kovac && score >= 4) {
+          const sportLabel = kind === 'penalty' ? 'penales en Cancha Norte ⚽' : 'tiros libres en el Fangio 🏀';
+          kovac.addSystemPost('nahu', '¡Bestia! Metió ' + score + '/' + total + ' en ' + sportLabel, day);
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+        }
+        syncQuestsAndNotify();
+        saveGame(true);
+        return { prize, newBest: bestInfo.newBest, best: bestInfo.best, firstToday };
+      },
+      takeCampusPhoto: function () {
+        photoFlashAlpha = 0.9;
+        if (ns.Audio && ns.Audio.playShutter) ns.Audio.playShutter();
+        grantAchievement('campus_photographer');
+        triggerDailyChallenge('dc_photo');
+        const day = clock ? clock.getDay() : 1;
+        if (kovac && story && story.canDoActivity('photo', day)) {
+          story.markActivityDone('photo', day);
+          kovac.addSystemPost('player', '📸 Foto desde ' + currentScene.name + ' · ¡Qué lindo día en el barrio!', day);
+          if (cb.onKovacUpdate) cb.onKovacUpdate(getKovacSnapshot());
+          if (cb.onBanner) cb.onBanner('📸 ¡Foto publicada en KovacApp!', currentScene.name);
+          saveGame(true);
+          return { posted: true };
+        }
+        if (cb.onBanner) cb.onBanner('📸 ¡Click!', 'Foto guardada (' + currentScene.name + ')');
+        return { posted: false };
+      },
       triggerDailyEvent,
+      triggerNextChapter,
+      getRunSummary,
       getKovacState: getKovacSnapshot,
       markKovacRead: function () {
         if (kovac) {
@@ -2648,7 +4549,10 @@ window.UNLaM = window.UNLaM || {};
         const nSt = needs.getState();
         const curSubj = academics.getState().subjects.find(function (s) { return s.id === subjectId; });
         const hasApunte = !!(nSt && curSubj && nSt.inventory.some(function (it) { return it.id === curSubj.apunteId; }));
-        const boostedHours = (story && story.hasPerk('library_boost')) ? Math.round(plan.actualHours * 1.2 * 10) / 10 : plan.actualHours;
+        let mult = 1;
+        if (story && story.hasPerk('library_boost')) mult *= 1.2;
+        if (needs.hasUpgrade('auriculares')) mult *= 1.25;
+        const boostedHours = Math.round(plan.actualHours * mult * 10) / 10;
         const res = academics.studyInLibrary(subjectId, hasApunte, boostedHours);
         if (res.ok) {
           clock.addMinutes(plan.durationMin);
@@ -2656,6 +4560,9 @@ window.UNLaM = window.UNLaM || {};
           if (story) {
             story.recordAction('studied_library', plan.actualHours);
             grantAchievement('library_rat');
+            const stRes = story.recordProductiveDay(clock.getDay());
+            if (stRes.reached5) grantAchievement('streak_5');
+            awardXP(25);
             syncQuestsAndNotify();
           }
           warnedLow.hunger = needs.getState().lowHunger;
@@ -2680,7 +4587,18 @@ window.UNLaM = window.UNLaM || {};
         }
         if (cb.onClockUpdate) cb.onClockUpdate(clock.getState());
         if (cb.onAcademicsUpdate) cb.onAcademicsUpdate(academics.getState());
-        if (res && res.graduated) grantAchievement('ingreso_grad');
+        if (res && !res.passed) {
+          gameOverTriggered = true;
+          if (ns.Audio && ns.Audio.playGameOver) ns.Audio.playGameOver();
+          if (ns.Save) ns.Save.clear();
+          res.runSummary = getRunSummary();
+          return res;
+        }
+        if (res && res.graduated) {
+          grantAchievement('ingreso_grad');
+          res.runSummary = getRunSummary();
+        }
+        if (res && res.passed) awardXP(60);
         syncQuestsAndNotify();
         saveGame(true);
         return res;
@@ -2691,6 +4609,7 @@ window.UNLaM = window.UNLaM || {};
         if (res.ok) {
           ns.Audio.playInteract();
           grantAchievement('mate_lover');
+          triggerDailyChallenge('dc_food');
           warnedLow.hunger = needs.getState().lowHunger;
           warnedLow.energy = needs.getState().lowEnergy;
           warnedLow.bladder = needs.getState().lowBladder;
@@ -2699,6 +4618,9 @@ window.UNLaM = window.UNLaM || {};
         return res;
       },
       getStoryState: getStorySnapshot,
+      isFitToday: function () {
+        return !!(story && clock && story.isFitToday(clock.getDay()));
+      },
       saveGame,
       loadSavedGame: function () {
         if (!ns.Save) return false;

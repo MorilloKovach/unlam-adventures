@@ -34,7 +34,8 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       });
     });
 
-    // Isla central-norte: Pedagogía, Labs Idiomas, 307, 305, 303, 301
+    // Pabellón central-norte: Pedagogía, Labs Idiomas, 307, 305, 303, 301
+    H.buildPavilion(map, 3, 4, 18, 2, 'PAB. IDIOMAS · 301–307');
     H.addRoomDoor(map, {
       x: 4, y: 5, label: 'PEDAG.',
       room: { id: 'pedagogia', title: 'Dir. de Pedagogía Universitaria', subtitle: 'Sector 220–308', type: 'office', campusZone: zone, parentScene: 'sector_220_300' },
@@ -100,7 +101,8 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       });
     });
 
-    // Isla interna 233..239 / 221..227
+    // Pabellón interno 233..239
+    H.buildPavilion(map, 5, 11, 13, 2, 'PABELLÓN 233–239');
     [233, 235, 237, 239].forEach(function (num, idx) {
       H.addRoomDoor(map, {
         x: 6 + idx * 3, y: 12, label: String(num),
@@ -110,6 +112,35 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     });
 
     H.addExitDoor(map, 11, h - 1, 'campus_exterior', 20, 78, DIR.DOWN, 'SALIR CAMPUS');
+    H.addNPC(map, {
+      x: 21, y: 8,
+      name: 'Esteban (Banco UNLaM)',
+      role: 'staff',
+      interactionKind: 'bank_atm',
+      activity: '🏦 Plazo Fijo +8%',
+      proximityRadius: 3.5,
+      proximityText: '¡Plazo Fijo Estudiantil +8% diario!',
+      chatter: ['¡Poné tus ahorros a rendir!', '+8% cada mañana'],
+      gender: 'male',
+      dir: DIR.LEFT,
+      config: { hairStyle: 'short', hairColor: 'dkbrown', glasses: 'rect', topStyle: 'shirt', topColor: 'navy', bottomStyle: 'khaki', backpack: false },
+      dialog: '¡Buenas! En el Banco UNLaM podés abrir tu Plazo Fijo Estudiantil: cada mañana te acreditamos +8% de interés sobre tu saldo.'
+    });
+    H.addNPC(map, {
+      x: 3, y: 7, name: 'Ailén (Idiomas)', role: 'student', activity: '🚶 Idiomas',
+      chatter: ['Listening en Lab!', 'Hello!'],
+      gender: 'female', dir: DIR.RIGHT, speed: 52, pause: 0.8,
+      patrol: [{ x: 3, y: 7 }, { x: 20, y: 7 }],
+      config: { hairStyle: 'bangs', hairColor: 'brown', topStyle: 'hoodie', topColor: 'lilac', backpack: true },
+      dialog: 'El Lab de Idiomas del pabellón 301–307 está genial para practicar.'
+    });
+    H.addNPC(map, {
+      x: 18, y: 16, sitting: true, name: 'Benja (Econ.)', role: 'student', activity: '📱 Celular',
+      chatter: ['Esperando turno banco'],
+      gender: 'male', dir: DIR.LEFT,
+      config: { hairStyle: 'short', hairColor: 'black', topStyle: 'tshirt', topColor: 'navy', backpack: true },
+      dialog: 'Haciendo tiempo en el banco mientras reviso KovacApp.'
+    });
     return map;
   }
 
@@ -173,19 +204,25 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       });
     });
 
-    // Centro: 336/324, 338/322, 339/320, 342, 343, 346/312, 348/310, Dirección de Alumnos
-    [[8, 6, 336], [13, 6, 324], [8, 9, 338], [13, 9, 322], [8, 12, 342], [13, 12, 318], [8, 15, 346], [13, 15, 312]].forEach(function (p) {
+    // Pabellón central Económicas (312–346) con puertas embebidas en sus muros
+    H.buildPavilion(map, 8, 5, 6, 11, 'PAB. ECONÓMICAS');
+    [[8, 6, 336, 7, DIR.LEFT], [13, 6, 324, 14, DIR.RIGHT], [8, 9, 338, 7, DIR.LEFT], [13, 9, 322, 14, DIR.RIGHT], [8, 12, 342, 7, DIR.LEFT], [13, 12, 318, 14, DIR.RIGHT], [8, 15, 346, 7, DIR.LEFT], [13, 15, 312, 14, DIR.RIGHT]].forEach(function (p) {
       H.addRoomDoor(map, {
         x: p[0], y: p[1], label: String(p[2]),
         room: { id: 'aula_' + p[2], title: 'Aula ' + p[2], subtitle: 'Sector 309–349', type: 'classroom', campusZone: zone, parentScene: 'sector_300_econ' },
-        returnX: p[0], returnY: p[1] + 1, returnDir: DIR.DOWN
+        returnX: p[3], returnY: p[1], returnDir: p[4]
       });
     });
 
+    // Pabellón Dirección de Alumnos
+    H.buildPavilion(map, 9, 17, 4, 2, 'PAB. ALUMNOS');
     H.addRoomDoor(map, {
       x: 10, y: 18, label: 'ALUMNOS',
       room: { id: 'dir_alumnos', title: 'Dirección de Alumnos', subtitle: 'Sector 309–349', type: 'office', campusZone: zone, parentScene: 'sector_300_econ' },
       returnX: 10, returnY: 19, returnDir: DIR.DOWN
+    });
+    H.addProp(map, 18, 20, PROP.COLLECTIBLE_PIN, {
+      interact: { action: 'collect_pin', pinId: 'pin_econ', title: 'Pin UNLaM · Económicas', text: '¡Encontraste el pin dorado del sector 309–349!' }
     });
 
     H.addProp(map, 3, 20, PROP.WATER_DISPENSER, {
@@ -205,6 +242,14 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       patrol: [{ x: 5, y: 16 }, { x: 5, y: 5 }],
       config: { hairStyle: 'long', hairColor: 'brown', topStyle: 'shirt', topColor: 'lilac', backpack: true },
       dialog: 'Acá están Dirección de Alumnos y los auditorios Nicoletti y Martí.'
+    });
+    H.addNPC(map, {
+      x: 16, y: 5, name: 'Fede (Contab.)', role: 'student', activity: '🚶 Económicas',
+      chatter: ['¡Final de Contabilidad!'],
+      gender: 'male', dir: DIR.DOWN, speed: 50, pause: 0.9,
+      patrol: [{ x: 16, y: 5 }, { x: 16, y: 17 }],
+      config: { hairStyle: 'short', hairColor: 'dkbrown', glasses: 'rect', topStyle: 'shirt', topColor: 'white', backpack: true },
+      dialog: '¿Viste a Fabri en Dirección de Alumnos? Vive colgado del Wi-Fi ahí.'
     });
     return map;
   }
@@ -243,7 +288,8 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     // Pasillo conectado al norte hacia 500–612 Salud
     H.addExitDoor(map, 19, 0, 'sector_500_salud', 12, 18, DIR.UP, '↑ 500–612', T.DOOR_BUILDING);
 
-    // Isla central: 401–407 y 416–410
+    // Pabellón central: 401–407 (norte) y 416–410 (sur)
+    H.buildPavilion(map, 2, 6, 15, 4, 'PABELLÓN 401–416');
     [401, 402, 403, 404, 405, 406, 407].forEach(function (num, idx) {
       H.addRoomDoor(map, {
         x: 3 + idx * 2, y: 6, label: String(num),
@@ -301,6 +347,14 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       config: { hairStyle: 'short', hairColor: 'black', glasses: 'rect', topStyle: 'hoodie', topColor: 'burgundy', backpack: true },
       dialog: 'Si seguís por el pasillo del fondo pasás directo al bloque 500–612 de Salud.'
     });
+    H.addNPC(map, {
+      x: 3, y: 3, name: 'Mora (Derecho)', role: 'student', activity: '🚶 Pasillo 400s',
+      chatter: ['¿Dónde es la 404?'],
+      gender: 'female', dir: DIR.RIGHT, speed: 50, pause: 0.9,
+      patrol: [{ x: 3, y: 3 }, { x: 18, y: 3 }],
+      config: { hairStyle: 'wavy', hairColor: 'black', topStyle: 'shirt', topColor: 'burgundy', backpack: true },
+      dialog: 'En el pabellón 401–416 siempre estamos practicando para los orales.'
+    });
     return map;
   }
 
@@ -329,7 +383,8 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       returnX: 1, returnY: 12, returnDir: DIR.RIGHT
     });
 
-    // Columna central 1: 601–612 pares / 511–525 impares
+    // Pabellón central Salud (601–612 / 511–525) y pabellón este (510–524)
+    H.buildPavilion(map, 6, 2, 6, 15, 'PAB. SALUD 511–612');
     [612, 610, 608, 606, 604, 603, 602, 601].forEach(function (num, idx) {
       H.addRoomDoor(map, {
         x: 6, y: 2 + idx * 2, label: String(num),
@@ -345,7 +400,8 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       });
     });
 
-    // Columna este: 524..510 pares
+    // Pabellón este: 524..510 pares
+    H.buildPavilion(map, 17, 2, 2, 15, 'PAB. 510–524');
     [524, 522, 520, 518, 516, 514, 512, 510].forEach(function (num, idx) {
       H.addRoomDoor(map, {
         x: 17, y: 2 + idx * 2, label: String(num),
@@ -396,6 +452,14 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       patrol: [{ x: 3, y: 5 }, { x: 3, y: 15 }],
       config: { hairStyle: 'bun', hairColor: 'dkbrown', topStyle: 'shirt', topColor: 'white', backpack: true },
       dialog: 'Abajo tenés el Lab. de Kinesiología y por la derecha el Call Center.'
+    });
+    H.addNPC(map, {
+      x: 14, y: 4, name: 'Lautaro (Kine)', role: 'student', activity: '🚶 Salud',
+      chatter: ['Clase de Anatomía'],
+      gender: 'male', dir: DIR.DOWN, speed: 50, pause: 0.9,
+      patrol: [{ x: 14, y: 4 }, { x: 14, y: 16 }],
+      config: { hairStyle: 'short', hairColor: 'brown', topStyle: 'tshirt', topColor: 'white', backpack: true },
+      dialog: 'Entre el pabellón 511–612 y el 510–524 te cruzás a toda la carrera de Salud.'
     });
     return map;
   }
@@ -471,6 +535,14 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
 
     H.addExitDoor(map, 11, h - 1, 'campus_exterior', 43, 59, DIR.DOWN, 'SALIR CAMPUS');
     H.addExitDoor(map, 8, h - 1, 'sector_500_salud', 12, 1, DIR.DOWN, '↓ 500–612', T.DOOR_BUILDING);
+    H.addNPC(map, {
+      x: 4, y: 6, name: 'Zoe (Producción)', role: 'student', activity: '🎬 Medios',
+      chatter: ['¡Grabando en Estudio 1!'],
+      gender: 'female', dir: DIR.RIGHT, speed: 52, pause: 0.8,
+      patrol: [{ x: 4, y: 6 }, { x: 19, y: 6 }],
+      config: { hairStyle: 'curly', hairColor: 'red', topStyle: 'hoodie', topColor: 'charcoal', backpack: true },
+      dialog: 'Si te copa la radio, salí afuera a Radio Universidad FM 89.1 y sumate a una columna.'
+    });
     return map;
   }
 

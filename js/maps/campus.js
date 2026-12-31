@@ -68,6 +68,10 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     H.fillRect(map, 36, 6, 18, 10, T.FIELD_GREEN);
     H.fillRect(map, 45, 6, 1, 10, T.FIELD_LINE);
     H.addLabel(map, 45, 11, 'FÚTBOL', { color: '#fff', bg: 'rgba(20,70,25,0.75)', size: 12 });
+    H.addProp(map, 45, 16, PROP.SIGN_POST, {
+      solid: true,
+      interact: { action: 'minigame_penalty', title: '⚽ Penales · Cancha Norte', text: 'Desafío de 5 penales con barra de precisión.' }
+    });
 
     // Entrada Norte (La Paz)
     H.fillRect(map, 31, 3, 4, 24, T.PATH_STONE);
@@ -436,9 +440,11 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     H.addExitDoor(map, 22, 111, 'plaza_san_justo', 29, 14, DIR.LEFT, '🌳 PLAZA SAN JUSTO');
     H.addExitDoor(map, 24, 111, 'departamento', 7, 8, DIR.UP, '🚌 COLECTIVO A CASA');
     H.addExitDoor(map, 25, 111, 'departamento', 7, 8, DIR.UP, null);
+    H.addExitDoor(map, 27, 111, 'shopping_san_justo', 10, 12, DIR.UP, '🛍️ SHOPPING');
     map.portals.forEach(function (p) {
       if (p.targetScene === 'departamento') p.useBus = true;
       if (p.targetScene === 'plaza_san_justo') p.useBusTo = 'plaza_san_justo';
+      if (p.targetScene === 'shopping_san_justo') p.useBusTo = 'shopping_san_justo';
     });
     H.addLabel(map, 25, 112.7, 'AV. FLORENCIO VARELA  ·  ENTRADA PRINCIPAL', {
       color: '#f5b82e',
@@ -498,6 +504,21 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     });
 
     // NPCs estudiantes y actividades en todo el campus
+    H.addNPC(map, {
+      x: 23, y: 102,
+      name: 'Prof. Laura (Clubes UNLaM)',
+      role: 'professor',
+      interactionKind: 'club_office',
+      activity: '🏅 Clubes UNLaM',
+      proximityRadius: 3.5,
+      proximityText: '¿Ya te anotaste a un Club de la UNLaM?',
+      chatter: ['¡Elegí tu club!', '¡Beneficios pasivos!'],
+      gender: 'female',
+      dir: DIR.DOWN,
+      config: { hairStyle: 'bun', hairColor: 'dkbrown', glasses: 'round', topStyle: 'unlam_jacket', topColor: 'unlam', backpack: false },
+      dialog: '¡Hola! Soy la Prof. Laura, coordinadora de Clubes Extracurriculares. Elegí tu club para sumar ventajas todos los días.'
+    });
+
     H.addNPC(map, {
       x: 26, y: 105,
       name: 'Camila (Ingresante)',
@@ -772,6 +793,53 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       pause: 1.4,
       patrol: [{ x: 25, y: 97 }, { x: 25, y: 102 }],
       dialog: '¡Guau guau! Firulais mueve la cola feliz.'
+    });
+
+    // Más estudiantes caminando y sentados en el campus
+    H.addNPC(map, {
+      x: 28, y: 64, sitting: true, name: 'Mateo', role: 'student', activity: '📖 Leyendo',
+      chatter: ['Re lindo día para leer', '¿Ya viste el cronograma?'],
+      gender: 'male', dir: DIR.RIGHT,
+      config: { hairStyle: 'short', hairColor: 'brown', glasses: 'rect', topStyle: 'hoodie', topColor: 'navy', backpack: true },
+      dialog: 'Me siento acá en el banco entre cursada y cursada. ¿Vos cursás en el 300 o en el DIIT?'
+    });
+    H.addNPC(map, {
+      x: 32, y: 75, sitting: true, name: 'Clara', role: 'student', activity: '🎧 Música',
+      chatter: ['♪ Temazo ♪', 'Repasando apuntes'],
+      gender: 'female', dir: DIR.LEFT,
+      config: { hairStyle: 'long', hairColor: 'black', topStyle: 'tshirt', topColor: 'lilac', backpack: true },
+      dialog: 'Con auriculares y solcito de la tarde se repasa mucho mejor.'
+    });
+    H.addNPC(map, {
+      x: 22, y: 96, sitting: true, name: 'Nacho', role: 'student', activity: '🚌 Esperando',
+      chatter: ['¿Viene el 620?', 'Qué hambre che'],
+      gender: 'male', dir: DIR.UP,
+      config: { hairStyle: 'curly', hairColor: 'dkbrown', topStyle: 'unlam_jacket', topColor: 'unlam', backpack: true },
+      dialog: 'Me voy a pegar una vuelta por la Plaza de San Justo en el 620 antes de volver a casa.'
+    });
+    H.addNPC(map, {
+      x: 15, y: 94, name: 'Lola (Arquitectura)', role: 'student', activity: '🚶 Caminando',
+      chatter: ['¡Entrega mañana!', 'Voy al 250s'],
+      gender: 'female', dir: DIR.RIGHT, speed: 58, pause: 0.7,
+      patrol: [{ x: 15, y: 94 }, { x: 25, y: 94 }],
+      config: { hairStyle: 'wavy', hairColor: 'red', topStyle: 'shirt', topColor: 'white', backpack: true },
+      dialog: '¡Voy volando de 200s a 300s! Amo este campus cuando no llueve.'
+    });
+    H.addNPC(map, {
+      x: 36, y: 89, name: 'Juani (Sistemas)', role: 'student', activity: '🚶 A Biblioteca',
+      chatter: ['¿Hay lugar en la Marechal?'],
+      gender: 'male', dir: DIR.RIGHT, speed: 60, pause: 0.7,
+      patrol: [{ x: 36, y: 89 }, { x: 48, y: 89 }],
+      config: { hairStyle: 'short', hairColor: 'black', topStyle: 'tshirt', topColor: 'charcoal', backpack: true },
+      dialog: '¡Si juntás un grupo en la Biblioteca Marechal rinde el doble!'
+    });
+    H.addNPC(map, {
+      x: 18, y: 46, name: 'Delfi (Deportes)', role: 'student', activity: '🚶 Paseando',
+      chatter: ['¡Qué linda la pista!', 'Nos vemos en el Fangio'],
+      gender: 'female', dir: DIR.RIGHT, speed: 64, pause: 0.8,
+      patrol: [{ x: 18, y: 46 }, { x: 32, y: 46 }],
+      config: { hairStyle: 'ponytail', hairColor: 'blonde', topStyle: 'tshirt', topColor: 'coral', bottomStyle: 'joggers', backpack: false },
+      dialog: 'Vengo del playón norte. ¡Probaste los penales en la cancha o los tiros libres del Fangio?'
     });
 
     return map;

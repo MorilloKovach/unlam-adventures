@@ -34,6 +34,9 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       solid: true,
       interact: { action: 'water_dispenser', title: 'Dispenser de Agua Caliente', text: 'Recargá tu termo para el mate.' }
     });
+    H.addProp(map, 2, 12, PROP.COLLECTIBLE_PIN, {
+      interact: { action: 'collect_pin', pinId: 'pin_biblio', title: 'Pin UNLaM · Biblioteca', text: '¡Encontraste el pin dorado de la Leopoldo Marechal!' }
+    });
 
     // NPCs
     H.addNPC(map, {
@@ -62,6 +65,21 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       config: { hairStyle: 'curly', hairColor: 'blonde', topStyle: 'unlam_jacket', topColor: 'unlam' },
       dialog: 'Estoy buscando el catálogo de Física I para ver en qué estante está.'
     });
+    H.addNPC(map, {
+      x: 12, y: 10,
+      name: 'Mili (Ayudante · Memotest)',
+      role: 'student',
+      interactionKind: 'arcade_memory',
+      activity: '🃏 Memotest',
+      proximityRadius: 3.5,
+      proximityText: '¿Probaste el Memotest de Fórmulas?',
+      chatter: ['¡Afilá la memoria!', '¡6 pares para ganar!'],
+      gender: 'female',
+      dir: DIR.UP,
+      config: { hairStyle: 'ponytail', hairColor: 'black', glasses: 'round', topStyle: 'shirt', topColor: 'mustard', backpack: true },
+      dialog: '¡Armé un Memotest de Fórmulas UNLaM! Si encontrás los 6 pares te llevás plata y puntos de comprensión.'
+    });
+
     H.addNPC(map, {
       x: 7, y: 10,
       name: 'Buchu',
@@ -93,7 +111,7 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     for (let x = 2; x < w - 2; x++) {
       H.addProp(map, x, 0, PROP.STAGE_CURTAIN, { solid: true });
     }
-    H.addProp(map, 9, 2, PROP.PODIUM, { solid: true, interact: { title: 'Escenario · Teatro UNLaM', text: 'Acá se realizan obras, recitales y actos académicos.' } });
+    H.addProp(map, 9, 2, PROP.PODIUM, { solid: true, interact: { action: 'theater_show', title: 'Escenario · Teatro UNLaM', text: 'Mirá una función o actuá de extra en el Teatro Universidad.' } });
     for (let r = 0; r < 4; r++) {
       const y = 6 + r * 2;
       for (let x = 2; x < w - 2; x++) {
@@ -119,14 +137,18 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       dialog: '¡Qué acústica tiene esta sala!'
     });
     H.addNPC(map, {
-      x: 8, y: 8, name: 'Prof. Marcelo (Director)', role: 'professor', activity: '🎬 Dirigiendo',
+      x: 8, y: 8, name: 'Prof. Marcelo (Director)', role: 'professor', activity: '🎬 Función hoy',
       chatter: ['¡Otra vez la escena 2!', '¡Excelente luz!'],
+      action: 'theater_show',
       gender: 'male', dir: DIR.UP,
       config: { hairStyle: 'short', hairColor: 'silver', glasses: 'rect', facialHair: 'beard', topStyle: 'shirt', topColor: 'white', backpack: false },
       dialog: '¡Excelente! Ajustemos las luces del escenario y pasamos el acto completo.'
     });
 
     H.addExitDoor(map, 9, h - 1, 'campus_exterior', 15, 106, DIR.DOWN, 'SALIR CAMPUS');
+    H.addProp(map, 2, 13, PROP.COLLECTIBLE_PIN, {
+      interact: { action: 'collect_pin', pinId: 'pin_teatro', title: 'Pin UNLaM · Teatro', text: '¡Encontraste el pin dorado del Teatro Universidad!' }
+    });
     return map;
   }
 
@@ -138,7 +160,7 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     });
     H.buildInteriorShell(map, T.WALL_INT, T.FLOOR_TILE_LIGHT);
     H.fillRect(map, 3, 1, w - 6, 3, T.FLOOR_CARPET_RED);
-    H.addProp(map, 9, 2, PROP.PODIUM, { solid: true, interact: { title: 'Salón de las Américas', text: 'Espacio para charlas, jornadas y eventos institucionales.' } });
+    H.addProp(map, 9, 2, PROP.PODIUM, { solid: true, interact: { action: 'americas_talk', title: 'Salón de las Américas', text: 'Asistí a la charla abierta del día (+1h Biblioteca y +3 pts comprensión).' } });
     for (let r = 0; r < 3; r++) {
       for (let x = 3; x < w - 3; x++) {
         if (x === 8 || x === 9) continue;
@@ -146,8 +168,9 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       }
     }
     H.addNPC(map, {
-      x: 8, y: 2, name: 'Dra. Elena Gómez', role: 'professor', activity: '🎤 Preparando charla',
+      x: 8, y: 2, name: 'Dra. Elena Gómez', role: 'professor', activity: '🎤 Charla abierta',
       chatter: ['Probando micrófono...'],
+      action: 'americas_talk',
       gender: 'female', dir: DIR.DOWN,
       config: { hairStyle: 'bun', hairColor: 'dkbrown', glasses: 'round', topStyle: 'shirt', topColor: 'navy', backpack: false },
       dialog: 'En minutos arrancamos la jornada abierta en el Salón de las Américas.'
@@ -165,16 +188,17 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     H.buildInteriorShell(map, T.WALL_BRICK, T.FLOOR_GYM);
     // Líneas de cancha indoor
     H.fillRect(map, 2, 7, w - 4, 1, T.FIELD_LINE);
-    H.addProp(map, 2, 3, PROP.BASKET_HOOP, { solid: true });
-    H.addProp(map, w - 3, 3, PROP.BASKET_HOOP, { solid: true });
+    H.addProp(map, 2, 3, PROP.BASKET_HOOP, { solid: true, interact: { action: 'minigame_hoops', title: '🏀 Tiros Libres · Fangio', text: 'Desafío de 5 tiros libres con barra de precisión.' } });
+    H.addProp(map, w - 3, 3, PROP.BASKET_HOOP, { solid: true, interact: { action: 'minigame_hoops', title: '🏀 Tiros Libres · Fangio', text: 'Desafío de 5 tiros libres con barra de precisión.' } });
     H.addProp(map, 4, 10, PROP.MAT_GYM, { solid: false });
     H.addProp(map, 5, 10, PROP.MAT_GYM, { solid: false });
-    H.addProp(map, 14, 10, PROP.WEIGHTS, { solid: true, interact: { title: 'Box de Entrenamiento', text: 'Sector de preparación física y musculación.' } });
-    H.addProp(map, 16, 10, PROP.WEIGHTS, { solid: true });
+    H.addProp(map, 14, 10, PROP.WEIGHTS, { solid: true, interact: { action: 'workout', workoutKind: 'gym', title: 'Box de Entrenamiento', text: 'Entrená 45 min para obtener el buff "En Forma" hoy.' } });
+    H.addProp(map, 16, 10, PROP.WEIGHTS, { solid: true, interact: { action: 'workout', workoutKind: 'gym', title: 'Box de Entrenamiento', text: 'Entrená 45 min para obtener el buff "En Forma" hoy.' } });
 
     H.addNPC(map, {
-      x: 10, y: 5, name: 'Prof. Diego (Deportes)', role: 'professor', activity: '🏀 Dando clase',
+      x: 10, y: 5, name: 'Prof. Diego (Deportes)', role: 'professor', activity: '🏋️ Entrenar',
       chatter: ['¡Defensa arriba!', '¡Rotación y tiro!'],
+      action: 'workout',
       gender: 'male', dir: DIR.DOWN, speed: 58, pause: 0.9,
       patrol: [{ x: 6, y: 5 }, { x: 14, y: 5 }],
       config: { hairStyle: 'buzz', hairColor: 'black', topStyle: 'tshirt', topColor: 'unlam', bottomStyle: 'joggers', backpack: false },
@@ -211,12 +235,16 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     H.addProp(map, w - 3, 10, PROP.BENCH, { solid: true });
 
     H.addNPC(map, {
-      x: 5, y: 9, name: 'Ignacio (Guardavidas)', role: 'staff', activity: '🏊 Guardavidas',
+      x: 5, y: 9, name: 'Ignacio (Guardavidas)', role: 'staff', activity: '🏊 Nadar',
       chatter: ['¡No correr al borde!'],
+      action: 'workout',
       gender: 'male', dir: DIR.RIGHT, speed: 42, pause: 1.0, idleDir: DIR.UP,
       patrol: [{ x: 4, y: 9 }, { x: 11, y: 9 }],
       config: { hairStyle: 'short', hairColor: 'brown', topStyle: 'tshirt', topColor: 'coral', bottomStyle: 'shorts', backpack: false },
       dialog: '¡Recordá pasar por la ducha antes de entrar a la pileta climatizada!'
+    });
+    H.addProp(map, 13, 12, PROP.COLLECTIBLE_PIN, {
+      interact: { action: 'collect_pin', pinId: 'pin_natatorio', title: 'Pin UNLaM · Natatorio', text: '¡Encontraste el pin dorado del Natatorio!' }
     });
 
     H.addExitDoor(map, 8, h - 1, 'campus_exterior', 55, 84, DIR.DOWN, 'SALIR CAMPUS');
@@ -325,16 +353,20 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     H.addProp(map, w - 2, 3, PROP.SERVER_RACK, { solid: true });
     [3, 6].forEach(function (ry) {
       [2, 3, 4, 9, 10, 11].forEach(function (rx) {
-        H.addProp(map, rx, ry, PROP.PC_DESK, { solid: true, interact: { title: 'Estación de Desarrollo', text: 'Puesto de programación e innovación en el Polo Tecnológico.' } });
+        H.addProp(map, rx, ry, PROP.PC_DESK, { solid: true, interact: { action: 'polo_gig', title: 'Desafío Dev · Polo Tecnológico', text: 'Resolvé un acertijo rápido de lógica/programación y cobrá una mini-changa.' } });
       });
     });
 
     H.addNPC(map, {
-      x: 3, y: 4, name: 'Julián (Dev)', role: 'student', activity: '💻 Programando',
+      x: 3, y: 4, name: 'Julián (Dev)', role: 'student', activity: '💻 Desafío Dev',
       chatter: ['¡Compiló a la primera!'],
+      action: 'polo_gig',
       gender: 'male', dir: DIR.UP,
       config: { hairStyle: 'curly', hairColor: 'black', glasses: 'round', topStyle: 'hoodie', topColor: 'unlam', backpack: false },
       dialog: '¡Estamos desplegando el proyecto de investigación del Polo Tecnológico!'
+    });
+    H.addProp(map, 2, 10, PROP.COLLECTIBLE_PIN, {
+      interact: { action: 'collect_pin', pinId: 'pin_polo', title: 'Pin UNLaM · Polo Tec.', text: '¡Encontraste el pin dorado del Polo Tecnológico!' }
     });
     H.addNPC(map, {
       x: 10, y: 7, name: 'Candela (Data)', role: 'student', activity: '💻 Programando',
@@ -354,14 +386,15 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       campusZone: zone, defaultSpawn: { x: 6, y: 8, dir: DIR.UP }
     });
     H.buildInteriorShell(map, T.WALL_WHITE, T.FLOOR_AUDITORIUM);
-    H.addProp(map, 5, 2, PROP.STUDIO_CONSOLE, { solid: true, interact: { title: 'Radio Universidad', text: '¡Transmitiendo en vivo desde el campus de la UNLaM!' } });
-    H.addProp(map, 6, 2, PROP.STUDIO_CONSOLE, { solid: true });
-    H.addProp(map, 3, 5, PROP.MIC_STAND, { solid: true });
-    H.addProp(map, 8, 5, PROP.MIC_STAND, { solid: true });
+    H.addProp(map, 5, 2, PROP.STUDIO_CONSOLE, { solid: true, interact: { action: 'radio_gig', title: 'Radio Universidad FM 89.1', text: 'Participá en una columna en vivo y cobrá por tu colaboración.' } });
+    H.addProp(map, 6, 2, PROP.STUDIO_CONSOLE, { solid: true, interact: { action: 'radio_gig', title: 'Radio Universidad FM 89.1', text: 'Participá en una columna en vivo.' } });
+    H.addProp(map, 3, 5, PROP.MIC_STAND, { solid: true, interact: { action: 'radio_gig', title: 'Micrófono · FM 89.1', text: 'Hacé tu columna en vivo en Radio Universidad.' } });
+    H.addProp(map, 8, 5, PROP.MIC_STAND, { solid: true, interact: { action: 'radio_gig', title: 'Micrófono · FM 89.1', text: 'Hacé tu columna en vivo en Radio Universidad.' } });
 
     H.addNPC(map, {
-      x: 5, y: 3, name: 'Matías (Locutor)', role: 'staff', activity: '🎙️ FM 89.1 En vivo',
+      x: 5, y: 3, name: 'Matías (Locutor)', role: 'staff', activity: '🎙️ Columna en vivo',
       chatter: ['¡Están al aire!', 'FM 89.1 UNLaM'],
+      action: 'radio_gig',
       gender: 'male', dir: DIR.DOWN,
       config: { hairStyle: 'short', hairColor: 'dkbrown', topStyle: 'shirt', topColor: 'burgundy', backpack: false },
       dialog: '¡Shhh, luz roja encendida! Estamos transmitiendo en vivo por Radio Universidad FM 89.1.'
@@ -427,7 +460,7 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     });
     H.addProp(map, 4, 2, PROP.PC_DESK, {
       solid: true,
-      interact: { title: 'Tu escritorio', text: 'Campus virtual MIeL abierto, trabajos prácticos y el cronograma de parciales.' }
+      interact: { action: 'home_pc', title: 'Tu PC · MIeL & Bazar Online', text: 'Estudiar desde casa (con Notebook) o comprar mejoras en Feria Arieta.' }
     });
 
     // Living (centro)

@@ -7,6 +7,42 @@ window.UNLaM = window.UNLaM || {};
   let ctx = null;
   let muted = false;
   let lastStepAt = 0;
+  let musicOn = false;
+  let musicTimer = null;
+  let musicStep = 0;
+
+  // Acordes suaves tipo lo-fi retro (Do maj7, La min7, Fa maj7, Sol7)
+  const MUSIC_CHORDS = [
+    [261.63, 329.63, 392.00, 493.88],
+    [220.00, 261.63, 329.63, 392.00],
+    [174.61, 220.00, 261.63, 329.63],
+    [196.00, 246.94, 293.66, 349.23]
+  ];
+
+  function stopMusicLoop() {
+    if (musicTimer) {
+      clearInterval(musicTimer);
+      musicTimer = null;
+    }
+  }
+
+  function startMusicLoop() {
+    stopMusicLoop();
+    if (!musicOn || muted) return;
+    musicTimer = setInterval(function () {
+      if (!musicOn || muted) {
+        stopMusicLoop();
+        return;
+      }
+      const chord = MUSIC_CHORDS[Math.floor(musicStep / 2) % MUSIC_CHORDS.length];
+      const note = chord[musicStep % chord.length];
+      tone(note, 0.72, 'triangle', 0.015, note * 0.995);
+      if (musicStep % 2 === 0) {
+        tone(chord[0] / 2, 0.8, 'sine', 0.018);
+      }
+      musicStep = (musicStep + 1) % 32;
+    }, 850);
+  }
 
   try {
     muted = localStorage.getItem(STORAGE_KEY) === '1';
@@ -55,10 +91,26 @@ window.UNLaM = window.UNLaM || {};
       try {
         localStorage.setItem(STORAGE_KEY, muted ? '1' : '0');
       } catch (err) {}
-      if (!muted) {
+      if (muted) {
+        stopMusicLoop();
+      } else {
         this.playClick();
+        if (musicOn) startMusicLoop();
       }
       return muted;
+    },
+    isMusicOn: function () {
+      return musicOn;
+    },
+    toggleMusic: function () {
+      musicOn = !musicOn;
+      if (musicOn && !muted) {
+        ensureContext();
+        startMusicLoop();
+      } else {
+        stopMusicLoop();
+      }
+      return musicOn;
     },
     playClick: function () {
       tone(520, 0.05, 'triangle', 0.05, 640);
@@ -99,6 +151,36 @@ window.UNLaM = window.UNLaM || {};
       setTimeout(function () {
         tone(380, 0.07, 'triangle', 0.04, 240);
       }, 85);
+    },
+    playShutter: function () {
+      tone(1100, 0.04, 'square', 0.045, 320);
+      setTimeout(function () {
+        tone(680, 0.035, 'triangle', 0.03, 180);
+      }, 45);
+    },
+    playSwish: function () {
+      tone(587, 0.07, 'triangle', 0.06, 784);
+      setTimeout(function () {
+        tone(880, 0.11, 'triangle', 0.06, 1046);
+      }, 70);
+    },
+    playMiss: function () {
+      tone(185, 0.12, 'sawtooth', 0.04, 125);
+    },
+    playNote: function (freq, duration) {
+      tone(freq || 440, duration || 0.22, 'triangle', 0.075);
+    },
+    playGameOver: function () {
+      tone(392, 0.16, 'sawtooth', 0.05, 370);
+      setTimeout(function () {
+        tone(349, 0.16, 'sawtooth', 0.05, 330);
+      }, 160);
+      setTimeout(function () {
+        tone(311, 0.18, 'sawtooth', 0.05, 294);
+      }, 320);
+      setTimeout(function () {
+        tone(233, 0.42, 'triangle', 0.065, 196);
+      }, 500);
     }
   };
 })(window.UNLaM);

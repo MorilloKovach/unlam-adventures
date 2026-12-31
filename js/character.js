@@ -741,6 +741,73 @@ window.UNLaM = window.UNLaM || {};
     ctx.restore();
   }
 
+  function drawCatSprite(ctx, dir, frame, x, y) {
+    const step = (frame % 4 === 1) ? 1 : (frame % 4 === 3 ? -1 : 0);
+    const tailBob = (frame % 2 === 0) ? -1 : 1;
+    const fur = '#f09441';
+    const furLight = '#ffd1a1';
+    const furShade = '#b85c21';
+    const earIn = '#f28b9a';
+    const collar = '#2ec4b6';
+    const eye = '#18202c';
+
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+
+    // Sombra suave
+    ctx.fillStyle = 'rgba(0,0,0,0.26)';
+    ctx.fillRect(6, 23, 18, 4);
+
+    // Colita parada moviéndose
+    ctx.fillStyle = furShade;
+    ctx.fillRect(4, 12 + tailBob, 3, 6);
+    ctx.fillRect(3, 9 + tailBob, 3, 4);
+
+    // Patitas animadas
+    ctx.fillStyle = furLight;
+    ctx.fillRect(9 - step, 21, 3, 3);
+    ctx.fillRect(14 + step, 21, 3, 3);
+    ctx.fillRect(19 - step, 21, 3, 3);
+
+    // Cuerpo
+    ctx.fillStyle = fur;
+    ctx.fillRect(7, 14, 16, 8);
+    ctx.fillStyle = furShade;
+    ctx.fillRect(9, 14, 2, 3);
+    ctx.fillRect(14, 14, 2, 3);
+    ctx.fillStyle = furLight;
+    ctx.fillRect(10, 18, 8, 4);
+
+    // Collar celeste + cascabel dorado
+    ctx.fillStyle = collar;
+    ctx.fillRect(18, 14, 3, 5);
+    ctx.fillStyle = '#f5b82e';
+    ctx.fillRect(19, 18, 2, 2);
+
+    // Cabeza y orejas puntiagudas
+    ctx.fillStyle = fur;
+    ctx.fillRect(16, 7, 11, 9);
+    ctx.fillStyle = fur;
+    ctx.fillRect(16, 4, 3, 4);
+    ctx.fillRect(24, 4, 3, 4);
+    ctx.fillStyle = earIn;
+    ctx.fillRect(17, 5, 1, 2);
+    ctx.fillRect(25, 5, 1, 2);
+
+    if (dir !== 3) {
+      // Ojos, nariz y bigotes
+      ctx.fillStyle = eye;
+      ctx.fillRect(18, 10, 2, 2);
+      ctx.fillRect(23, 10, 2, 2);
+      ctx.fillStyle = earIn;
+      ctx.fillRect(21, 12, 2, 1);
+      ctx.fillStyle = furLight;
+      ctx.fillRect(19, 13, 6, 2);
+    }
+
+    ctx.restore();
+  }
+
   ns.Character = {
     PALETTES,
     defaultCharacter,
@@ -750,6 +817,7 @@ window.UNLaM = window.UNLaM || {};
     buildCharacterSheet,
     drawCharacterFrame,
     drawCharacterPortrait,
-    drawDogSprite
+    drawDogSprite,
+    drawCatSprite
   };
 })(window.UNLaM);

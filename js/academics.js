@@ -3,12 +3,12 @@ window.UNLaM = window.UNLaM || {};
 (function (ns) {
   'use strict';
 
-  const REQUIRED_CLASSES = 16;
+  const REQUIRED_CLASSES = 6;
   const CLASS_START_MIN = 8 * 60;       // 08:00
   const CLASS_EARLY_MIN = 7 * 60 + 45;  // 07:45 (tolerancia de llegada)
   const CLASS_END_MIN = 12 * 60;        // 12:00 (fin de clase)
-  const CLASS_INTERVAL_DAYS = 3;        // cada 3 días (Día 1, 4, 7, ...)
-  const MAX_ABSENCES = 4;               // máximo 4 faltas; con 5 queda inhabilitado
+  const CLASS_INTERVAL_DAYS = 2;        // cada 2 días (Día 1, 3, 5, ...)
+  const MAX_ABSENCES = 4;               // máximo 4 faltas; con 5 -> Game Over
 
   const EXAM_START_MIN = 8 * 60;        // 08:00
   const EXAM_EARLY_MIN = 7 * 60 + 45;   // 07:45
@@ -220,9 +220,9 @@ window.UNLaM = window.UNLaM || {};
 
   function bonusFromClassNotes(pts) {
     const p = pts || 0;
-    if (p >= 42) return 3;
-    if (p >= 26) return 2;
-    if (p >= 12) return 1;
+    if (p >= 24) return 3;
+    if (p >= 15) return 2;
+    if (p >= 7) return 1;
     return 0;
   }
 
@@ -244,11 +244,12 @@ window.UNLaM = window.UNLaM || {};
 
     let subjectIdx = 0;
     let classesAttended = 0;
-    let stage = 'classes'; // 'classes' | 'exam_scheduled' | 'disqualified' | 'graduated'
+    let stage = 'classes'; // 'classes' | 'exam_scheduled' | 'game_over' | 'graduated'
     let nextClassDay = 1;
     let lastAttendedDay = null;
     let absences = 0;
     let examDay = null;
+    let gameOver = null; // { reason: 'absences' | 'failed_exam', subject, ... }
     const librarySessions = {
       matematica: 0,
       geometria: 0,
@@ -345,14 +346,22 @@ window.UNLaM = window.UNLaM || {};
         nextClassDay += CLASS_INTERVAL_DAYS;
         const disq = absences > MAX_ABSENCES;
         if (disq) {
-          stage = 'disqualified';
+          stage = 'game_over';
+          gameOver = {
+            reason: 'absences',
+            subject: { id: subj.id, name: subj.name, icon: subj.icon, roomLabel: subj.roomLabel },
+            absences,
+            maxAbsences: MAX_ABSENCES
+          };
         }
         events.push({
           day: missedDay,
           subject: subj,
           absences,
           maxAbsences: MAX_ABSENCES,
-          disqualified: disq
+          disqualified: disq,
+          gameOver: disq,
+          gameOverInfo: disq ? Object.assign({}, gameOver) : null
         });
         if (disq) break;
       }
@@ -361,8 +370,15 @@ window.UNLaM = window.UNLaM || {};
 
     function getClassAccess(day, minutes) {
       const subj = getCurrentSubject();
-      if (stage === 'disqualified') {
-        return { canAttend: false, reason: 'disqualified', subject: subj, absences, maxAbsences: MAX_ABSENCES };
+      if (stage === 'game_over' || stage === 'disqualified') {
+        return {
+          canAttend: false,
+          reason: 'game_over',
+          subject: subj,
+          absences,
+          maxAbsences: MAX_ABSENCES,
+          gameOver: gameOver ? Object.assign({}, gameOver) : null
+        };
       }
       if (stage !== 'classes' || !subj) {
         return { canAttend: false, reason: 'not_in_classes', subject: subj, absences, maxAbsences: MAX_ABSENCES };
@@ -446,8 +462,15 @@ window.UNLaM = window.UNLaM || {};
 
     function getExamAccess(day, minutes, forceHints) {
       const subj = getCurrentSubject();
-      if (stage === 'disqualified') {
-        return { canTake: false, reason: 'disqualified', subject: subj, absences, maxAbsences: MAX_ABSENCES };
+      if (stage === 'game_over' || stage === 'disqualified') {
+        return {
+          canTake: false,
+          reason: 'game_over',
+          subject: subj,
+          absences,
+          maxAbsences: MAX_ABSENCES,
+          gameOver: gameOver ? Object.assign({}, gameOver) : null
+        };
       }
       if (stage !== 'exam_scheduled' || !subj) {
         return { canTake: false, reason: 'not_scheduled' };
@@ -486,7 +509,7 @@ window.UNLaM = window.UNLaM || {};
 
     function submitExam(correctCount, totalQuestions, day) {
       const subj = getCurrentSubject();
-      if (!subj || stage === 'disqualified') return null;
+      if (!subj || stage === 'game_over' || stage === 'disqualified') return null;
       const total = Math.max(1, totalQuestions || 1);
       const examPts = Math.round((correctCount / total) * 6);
       const libBonus = getLibraryBonus(subj.id);
@@ -514,8 +537,15 @@ window.UNLaM = window.UNLaM || {};
           graduated = true;
         }
       } else {
-        stage = 'exam_scheduled';
-        examDay = (day || 1) + CLASS_INTERVAL_DAYS;
+        stage = 'game_over';
+        examDay = null;
+        gameOver = {
+          reason: 'failed_exam',
+          subject: { id: subj.id, name: subj.name, icon: subj.icon, roomLabel: subj.roomLabel },
+          grade,
+          correctCount,
+          totalQuestions: total
+        };
       }
 
       return {
@@ -529,8 +559,13 @@ window.UNLaM = window.UNLaM || {};
         passed,
         nextSubject,
         graduated,
-        retakeDay: passed ? null : examDay
+        retakeDay: null,
+        gameOver: passed ? null : Object.assign({}, gameOver)
       };
+    }
+
+    function isGameOver() {
+      return stage === 'game_over';
     }
 
     function getState() {
@@ -562,6 +597,8 @@ window.UNLaM = window.UNLaM || {};
         stage,
         examDay,
         targetDay,
+        isGameOver: stage === 'game_over',
+        gameOver: gameOver ? Object.assign({}, gameOver) : null,
         librarySessions: Object.assign({}, librarySessions),
         classNotesScore: Object.assign({}, classNotesScore),
         grades: Object.assign({}, grades)
@@ -578,6 +615,7 @@ window.UNLaM = window.UNLaM || {};
         lastAttendedDay,
         absences,
         examDay,
+        gameOver: gameOver ? Object.assign({}, gameOver) : null,
         librarySessions: Object.assign({}, librarySessions),
         classNotesScore: Object.assign({}, classNotesScore),
         grades: Object.assign({}, grades)
@@ -588,11 +626,23 @@ window.UNLaM = window.UNLaM || {};
       if (!data || typeof data !== 'object') return;
       if (typeof data.subjectIdx === 'number') subjectIdx = Math.max(0, Math.min(career.subjects.length - 1, data.subjectIdx));
       if (typeof data.classesAttended === 'number') classesAttended = Math.max(0, data.classesAttended);
-      if (typeof data.stage === 'string') stage = data.stage;
+      if (typeof data.stage === 'string') {
+        stage = data.stage === 'disqualified' ? 'game_over' : data.stage;
+      }
       if (typeof data.nextClassDay === 'number') nextClassDay = data.nextClassDay;
       lastAttendedDay = data.lastAttendedDay !== undefined ? data.lastAttendedDay : null;
       if (typeof data.absences === 'number') absences = Math.max(0, data.absences);
       examDay = data.examDay !== undefined ? data.examDay : null;
+      gameOver = (data.gameOver && typeof data.gameOver === 'object') ? Object.assign({}, data.gameOver) : null;
+      if (stage === 'game_over' && !gameOver) {
+        const cur = getCurrentSubject();
+        gameOver = {
+          reason: 'absences',
+          subject: cur ? { id: cur.id, name: cur.name, icon: cur.icon, roomLabel: cur.roomLabel } : { id: 'matematica', name: 'Matemática', icon: '📐', roomLabel: 'Aula 134' },
+          absences,
+          maxAbsences: MAX_ABSENCES
+        };
+      }
       if (data.librarySessions && typeof data.librarySessions === 'object') {
         Object.keys(librarySessions).forEach(function (k) {
           librarySessions[k] = typeof data.librarySessions[k] === 'number' ? data.librarySessions[k] : 0;
@@ -626,6 +676,7 @@ window.UNLaM = window.UNLaM || {};
       rescheduleExam,
       getExamAccess,
       submitExam,
+      isGameOver,
       getState,
       serialize,
       restore

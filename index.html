@@ -2,7 +2,9 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1722" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>UNLaM Adventures</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
@@ -67,20 +69,10 @@
           <kbd>P</kbd>
           <span id="hud-phone-badge" class="phone-badge hidden">1</span>
         </button>
-        <button id="btn-journal" class="pixel-btn" type="button" title="Diario de misiones y vínculos (Q)">
-          <span class="btn-icon">📜</span>
-          <span class="btn-label">Misiones</span>
-          <kbd>Q</kbd>
-        </button>
         <button id="btn-save" class="pixel-btn" type="button" title="Guardar partida (G)">
           <span class="btn-icon">💾</span>
           <span class="btn-label">Guardar</span>
           <kbd>G</kbd>
-        </button>
-        <button id="btn-academics" class="pixel-btn" type="button" title="Abrir libreta universitaria (L)">
-          <span class="btn-icon">📘</span>
-          <span class="btn-label">Libreta</span>
-          <kbd>L</kbd>
         </button>
         <button id="btn-bag" class="pixel-btn" type="button" title="Abrir mochila (I)">
           <span class="btn-icon">🎒</span>
@@ -92,10 +84,8 @@
           <span class="btn-label">Mapa</span>
           <kbd>M</kbd>
         </button>
-        <button id="btn-char" class="pixel-btn" type="button" title="Personalizar personaje (C)">
-          <span class="btn-icon">👤</span>
-          <span class="btn-label">Personaje</span>
-          <kbd>C</kbd>
+        <button id="btn-music" class="pixel-btn" type="button" title="Activar o desactivar música lo-fi retro">
+          <span class="btn-icon">🎵</span>
         </button>
         <button id="btn-sound" class="pixel-btn" type="button" title="Silenciar o activar sonido">
           <span id="sound-icon" class="btn-icon">🔊</span>
@@ -317,7 +307,6 @@
             <button id="btn-home-wait" class="pixel-btn pixel-btn-block" type="button">⏩ Pasar 1 hora en el depto</button>
             <button id="btn-home-sleep" class="pixel-btn pixel-btn-block" type="button">😴 Dormir hasta mañana (05:00)</button>
             <button id="btn-home-sleep-class" class="pixel-btn pixel-btn-block hidden" type="button">📅 Dormir hasta próximo día de clase (05:00)</button>
-            <button id="btn-home-stay" class="pixel-btn pixel-btn-block" type="button">Quedarse en el departamento</button>
           </div>
         </div>
       </div>
@@ -354,7 +343,7 @@
         <div class="bag-body">
           <div id="academics-list" class="shop-items" style="padding:0; max-height:none"></div>
           <p class="help-note" style="margin-top:6px">
-            <strong>Regla:</strong> 16 clases por materia en orden (<strong>Matemática → Geometría → Seminario</strong>), 1 por día de <strong>08:00 a 12:00</strong> cada 3 días. Máximo <strong>4 faltas</strong> (con 5 quedás inhabilitado). En Biblioteca estudiás hasta <strong>3h</strong> (-60% hambre/sueño/baño).
+            <strong>Regla:</strong> 6 clases por materia en orden (<strong>Matemática → Geometría → Seminario</strong>), 1 por día de <strong>08:00 a 12:00</strong> cada <strong>2 días</strong>. Máximo <strong>4 faltas</strong>. ¡Atención! Si superás las 4 faltas o <strong>desaprobás un examen (&lt; 4)</strong>, <strong>se termina la partida (Game Over)</strong>. En Biblioteca estudiás hasta <strong>3h</strong> (-60% hambre/sueño/baño).
           </p>
         </div>
       </div>
@@ -386,6 +375,31 @@
           <div id="class-timer" class="exam-timer">15s</div>
         </div>
         <div class="exam-body" id="class-body"></div>
+      </div>
+    </div>
+
+    <!-- Modal Minijuego Deportivo (Tiros Libres / Penales) -->
+    <div id="minigame-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="mg-title">
+      <div class="modal-panel exam-panel">
+        <div class="modal-header">
+          <div>
+            <h2 id="mg-title" class="panel-title">🏀 Tiros Libres</h2>
+            <p id="mg-subtitle" class="modal-subtitle">Frená la barra en la zona dorada (5 intentos)</p>
+          </div>
+          <button id="btn-mg-close" class="pixel-btn pixel-btn-sm" type="button">✕</button>
+        </div>
+        <div class="exam-body" id="mg-body">
+          <div class="mg-stage">
+            <div id="mg-score" class="mg-score">Puntos: 0 / 0</div>
+            <div id="mg-shots-row" class="mg-shots-row"></div>
+            <div id="mg-bar-wrap" class="mg-bar">
+              <div id="mg-target" class="mg-target"></div>
+              <div id="mg-cursor" class="mg-cursor"></div>
+            </div>
+            <div id="mg-feedback" class="shop-feedback">¡Apretá Espacio o el botón cuando pase por el dorado!</div>
+            <button id="btn-mg-shoot" class="pixel-btn pixel-btn-primary pixel-btn-lg" type="button">¡TIRAR! <kbd>Espacio</kbd></button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -459,11 +473,11 @@
         </div>
         <div class="shop-balance-bar">
           <div class="map-filter-tabs">
+            <button id="tab-chapters" class="chip-btn" type="button">📖 Historia</button>
             <button id="tab-quests" class="chip-btn active" type="button">📜 Misiones</button>
             <button id="tab-bonds" class="chip-btn" type="button">👥 Grupo de Estudio</button>
             <button id="tab-achievements" class="chip-btn" type="button">🏆 Logros</button>
           </div>
-          <button id="btn-journal-save" class="pixel-btn pixel-btn-sm" type="button">💾 Guardar ahora</button>
         </div>
         <div id="journal-body" class="shop-items"></div>
       </div>
@@ -482,6 +496,7 @@
             <li><kbd>Shift</kbd> — Correr más rápido</li>
             <li><kbd>E</kbd> o <kbd>Espacio</kbd> — Hablar, sentarse a tomar apuntes en clase, estudiar en Biblioteca, comprar o usar baño</li>
             <li><kbd>P</kbd> — Abrir tu celular y la red social <strong>KovacApp</strong></li>
+            <li><kbd>F</kbd> — Sacar una foto del campus / Plaza para compartir en KovacApp</li>
             <li><kbd>Q</kbd> — Diario de misiones, vínculos y logros</li>
             <li><kbd>G</kbd> — Guardar la partida manualmente (también se autoguarda)</li>
             <li><kbd>L</kbd> — Abrir tu libreta del ingreso (Matemática, Geometría, Seminario)</li>
@@ -494,9 +509,60 @@
             <strong>Tip:</strong> Cuidá tus barras de <strong>Hambre</strong>, <strong>Sueño</strong> y <strong>Baño</strong>. Si el sueño cae al <strong>0%</strong> dentro de la facultad, te dormís en el lugar y un equipo de estudiantes te lleva a Enfermería.
           </p>
         </div>
-        <div class="modal-footer">
-          <span></span>
-          <button id="btn-help-ok" class="pixel-btn pixel-btn-primary" type="button">¡Entendido!</button>
+      </div>
+    </div>
+
+    <!-- Modal Arcade & Ciber San Justo (Caza-Bugs DIIT / Trivia UNLaM Express) -->
+    <div id="arcade-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="arcade-title">
+      <div class="modal-panel exam-panel">
+        <div class="modal-header">
+          <div>
+            <h2 id="arcade-title" class="panel-title">🕹️ Arcade San Justo</h2>
+            <p id="arcade-subtitle" class="modal-subtitle">Peatonal Arieta · Desafío del ciber</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div id="arcade-timer" class="exam-timer">20s</div>
+            <button id="btn-arcade-close" class="pixel-btn pixel-btn-sm" type="button">✕</button>
+          </div>
+        </div>
+        <div class="exam-body" id="arcade-body"></div>
+      </div>
+    </div>
+
+    <!-- Modal Diploma de Graduación del Ingreso -->
+    <div id="victory-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="vic-title">
+      <div class="modal-panel victory-panel">
+        <div class="modal-header victory-header">
+          <div>
+            <h2 id="vic-title" class="panel-title">🎓 ¡INGRESO <span class="title-accent">APROBADO</span>!</h2>
+            <p class="modal-subtitle">Universidad Nacional de La Matanza · DIIT</p>
+          </div>
+        </div>
+        <div class="gameover-body">
+          <div id="vic-diploma" class="victory-diploma"></div>
+          <div id="vic-grades" class="victory-grades"></div>
+          <div id="vic-stats" class="gameover-stats-grid"></div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <button id="btn-vic-continue" class="pixel-btn pixel-btn-primary pixel-btn-block" type="button">🌟 Seguir explorando en modo libre</button>
+            <button id="btn-vic-restart" class="pixel-btn pixel-btn-block" type="button">🔄 Empezar nueva partida</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal Fin de la Partida (Game Over) -->
+    <div id="gameover-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="go-title">
+      <div class="modal-panel gameover-panel">
+        <div class="modal-header gameover-header">
+          <div>
+            <h2 id="go-title" class="panel-title">💀 FIN DE LA <span class="title-accent">PARTIDA</span></h2>
+            <p id="go-subtitle" class="modal-subtitle">Tu cursada del Ingreso en la UNLaM terminó.</p>
+          </div>
+        </div>
+        <div class="gameover-body">
+          <div id="go-reason" class="gameover-reason">Perdiste la cursada.</div>
+          <div id="go-stats" class="gameover-stats-grid"></div>
+          <button id="btn-go-restart" class="pixel-btn pixel-btn-primary pixel-btn-lg pixel-btn-block" type="button">🔄 Empezar nueva partida</button>
         </div>
       </div>
     </div>
@@ -533,6 +599,12 @@
   <script src="js/maps/sectors_mid_north.js"></script>
   <script src="js/maps/special_buildings.js"></script>
   <script src="js/maps/plaza_san_justo.js"></script>
+  <script src="js/maps/casa_amigo.js"></script>
+  <script src="js/maps/bar_san_justo.js"></script>
+  <script src="js/maps/arcade_san_justo.js"></script>
+  <script src="js/maps/shopping_san_justo.js"></script>
+  <script src="js/maps/estacion_san_justo.js"></script>
+  <script src="js/maps/parque_san_justo.js"></script>
   <script src="js/maps/room_templates.js"></script>
   <script src="js/world.js"></script>
   <script src="js/engine.js"></script>

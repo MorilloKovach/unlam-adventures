@@ -101,6 +101,9 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       solid: true,
       interact: { action: 'notice_board', title: 'Cartelera San Justo', text: 'Avisos de la plaza, la facu y KovacApp.' }
     });
+    H.addProp(map, 6, 8, PROP.COLLECTIBLE_PIN, {
+      interact: { action: 'collect_pin', pinId: 'pin_plaza', title: 'Pin UNLaM · Plaza San Justo', text: '¡Encontraste el pin dorado escondido en la Plaza!' }
+    });
 
     // Bancos, faroles y árboles
     [[11, 12], [21, 12], [12, 16], [20, 16]].forEach(function (b) {
@@ -113,10 +116,20 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       H.addProp(map, tr[0], tr[1], PROP.TREE, { solid: true });
     });
 
+    // Entradas sobre Peatonal Arieta (Arcade & Ciber + Pizzería & Bar El Farol)
+    H.addExitDoor(map, 8, 25, 'arcade_san_justo', 9, 11, DIR.UP, '🕹️ ARCADE', T.DOOR_BUILDING);
+    H.addExitDoor(map, 25, 25, 'bar_san_justo', 8, 10, DIR.UP, '🍕 EL FAROL', T.DOOR_BUILDING);
+
     // Paradas de colectivo (lado Este)
+    H.addExitDoor(map, 31, 4, 'parque_san_justo', 11, 13, DIR.UP, '🌳 PARQUE');
+    H.addExitDoor(map, 31, 7, 'estacion_san_justo', 9, 11, DIR.UP, '🚂 ESTACIÓN');
+    H.addExitDoor(map, 31, 10, 'shopping_san_justo', 10, 12, DIR.UP, '🛍️ SHOPPING');
     H.addExitDoor(map, 31, 13, 'campus_exterior', 24, 108, DIR.UP, '🚌 BONDI A UNLaM');
     H.addExitDoor(map, 31, 16, 'departamento', 7, 8, DIR.UP, '🏠 VOLVER A CASA');
     map.portals.forEach(function (p) {
+      if (p.targetScene === 'parque_san_justo') p.useBusTo = 'parque_san_justo';
+      if (p.targetScene === 'estacion_san_justo') p.useBusTo = 'estacion_san_justo';
+      if (p.targetScene === 'shopping_san_justo') p.useBusTo = 'shopping_san_justo';
       if (p.targetScene === 'campus_exterior') p.useBusTo = 'campus_exterior';
       if (p.targetScene === 'departamento') p.useBusTo = 'departamento';
     });
@@ -212,6 +225,20 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     });
 
     H.addNPC(map, {
+      x: 22, y: 23,
+      name: 'Fede (Feria Arieta)',
+      role: 'staff',
+      action: 'shop',
+      shop: 'bazar_arieta',
+      activity: '🛒 Mejoras Depto',
+      chatter: ['¡Cafetera, bici y notebook!', '¡Equipá tu depto!'],
+      gender: 'male',
+      dir: DIR.UP,
+      config: { hairStyle: 'short', hairColor: 'brown', topStyle: 'hoodie', topColor: 'mustard', bottomStyle: 'jeans', backpack: false },
+      dialog: '¡Pasá! Tengo mejoras permanentes para tu depto y bicicleta urbana para moverte volando.'
+    });
+
+    H.addNPC(map, {
       x: 8, y: 14,
       name: 'Tomi (San Justo)',
       role: 'student',
@@ -239,6 +266,37 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       patrol: [{ x: 24, y: 9 }, { x: 24, y: 18 }],
       config: { hairStyle: 'bangs', hairColor: 'brown', topStyle: 'unlam_jacket', topColor: 'unlam', bottomStyle: 'jeans', backpack: false },
       dialog: 'Cuando no tengo clase en el DIIT me vengo a caminar por la Plaza de San Justo y cargar agua caliente.'
+    });
+
+    // Más gente paseando y sentada en la Plaza
+    H.addNPC(map, {
+      x: 21, y: 11, sitting: true, name: 'Vicky (Plaza)', role: 'student', activity: '📖 Leyendo al sol',
+      chatter: ['Qué linda tarde en Arieta'],
+      gender: 'female', dir: DIR.LEFT,
+      config: { hairStyle: 'long', hairColor: 'brown', topStyle: 'shirt', topColor: 'lilac', backpack: false },
+      dialog: 'Siempre vengo a leer un capítulo acá cuando bajan las revoluciones de la semana.'
+    });
+    H.addNPC(map, {
+      x: 12, y: 17, sitting: true, name: 'Alan (San Justo)', role: 'student', activity: '🍦 Helado',
+      chatter: ['¡Tramposo el dulce de leche!'],
+      gender: 'male', dir: DIR.UP,
+      config: { hairStyle: 'short', hairColor: 'black', topStyle: 'tshirt', topColor: 'coral', backpack: false },
+      dialog: 'Me compré dos bochas en La Peatonal y me vine a mirar pasar la gente.'
+    });
+    H.addNPC(map, {
+      x: 20, y: 17, sitting: true, name: 'Luli (Plaza)', role: 'student', activity: '💬 Charlando',
+      chatter: ['¿Viste el muro de KovacApp?'],
+      gender: 'female', dir: DIR.LEFT,
+      config: { hairStyle: 'ponytail', hairColor: 'blonde', topStyle: 'hoodie', topColor: 'mustard', backpack: true },
+      dialog: 'Re bueno que ahora se puedan armar juntadas por KovacApp.'
+    });
+    H.addNPC(map, {
+      x: 6, y: 13, name: 'Ema (Paseando)', role: 'student', activity: '🚶 Paseando',
+      chatter: ['¡Hola veci!'],
+      gender: 'female', dir: DIR.RIGHT, speed: 52, pause: 0.9,
+      patrol: [{ x: 6, y: 13 }, { x: 14, y: 13 }],
+      config: { hairStyle: 'wavy', hairColor: 'dkbrown', topStyle: 'tshirt', topColor: 'unlam', backpack: true },
+      dialog: 'Nada como dar una vuelta por Plaza San Martín antes de ir a cursar.'
     });
 
     return map;

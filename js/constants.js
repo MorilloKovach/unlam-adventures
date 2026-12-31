@@ -224,11 +224,13 @@ window.UNLaM = window.UNLaM || {};
     WARDROBE: 'wardrobe',
     RUG_HOME: 'rug_home',
     WATER_DISPENSER: 'water_dispenser',
-    NOTICE_BOARD: 'notice_board'
+    NOTICE_BOARD: 'notice_board',
+    COLLECTIBLE_PIN: 'collectible_pin'
   };
 
   ns.PASSABLE_PROPS = new Set([
     ns.PROP.MAT_GYM,
-    ns.PROP.RUG_HOME
+    ns.PROP.RUG_HOME,
+    ns.PROP.COLLECTIBLE_PIN
   ]);
 })(window.UNLaM);

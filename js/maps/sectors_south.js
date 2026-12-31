@@ -64,8 +64,9 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       });
     });
 
-    // Laboratorios centrales con computadoras: 131–133 (la 134 está en el piso de arriba, DIIT)
-    H.fillRect(map, 11, 5, 2, 10, T.FLOOR_LAB_PC);
+    // Pabellón central de Laboratorios con computadoras (131–133) y Baños
+    H.fillRect(map, 10, 6, 1, 7, T.FLOOR_LAB_PC);
+    H.buildPavilion(map, 11, 6, 2, 9, 'PAB. LABS 131–133');
     [133, 132, 131].forEach(function (num, idx) {
       const y = 7 + idx * 2;
       H.addRoomDoor(map, {
@@ -148,6 +149,21 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       config: { hairStyle: 'short', hairColor: 'brown', topStyle: 'hoodie', topColor: 'burgundy', backpack: true },
       dialog: '¡Esta semana entrego el ensayo de Historia Social en la 106!'
     });
+    H.addNPC(map, {
+      x: 5, y: 16, sitting: true, name: 'Pato (Humanidades)', role: 'student', activity: '📖 Repasando',
+      chatter: ['Resumiendo fotocopias'],
+      gender: 'male', dir: DIR.RIGHT,
+      config: { hairStyle: 'short', hairColor: 'black', glasses: 'round', topStyle: 'hoodie', topColor: 'navy', backpack: true },
+      dialog: 'Qué paz leer acá cerca del patio interno antes del parcial.'
+    });
+    H.addNPC(map, {
+      x: 18, y: 5, name: 'Mili (Humanidades)', role: 'student', activity: '🚶 Pasillo 100s',
+      chatter: ['¿Dónde queda Rectorado?'],
+      gender: 'female', dir: DIR.DOWN, speed: 50, pause: 0.9,
+      patrol: [{ x: 18, y: 5 }, { x: 18, y: 16 }],
+      config: { hairStyle: 'long', hairColor: 'brown', topStyle: 'tshirt', topColor: 'mustard', backpack: true },
+      dialog: 'Recién salgo de la 124. ¿Ya probaste el agua caliente del dispenser?'
+    });
 
     return map;
   }
@@ -203,6 +219,10 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
 
     H.addProp(map, 10, 6, PROP.BENCH, { solid: true });
     H.addProp(map, 18, 6, PROP.PLANT_POT, { solid: true });
+    H.addLabel(map, 11, 2.1, 'PABELLÓN DIIT · AULAS 134–140', { color: '#7ef5ff', bg: 'rgba(12,38,48,0.88)', size: 9 });
+    H.addProp(map, 19, 3, PROP.COLLECTIBLE_PIN, {
+      interact: { action: 'collect_pin', pinId: 'pin_diit', title: 'Pin UNLaM · DIIT', text: '¡Encontraste el pin dorado del Piso 1 de Ingeniería!' }
+    });
 
     H.addNPC(map, {
       x: 8, y: 4, name: 'Ing. Roberto Díaz', role: 'professor', activity: '📝 Preparando clase',
@@ -218,6 +238,21 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       gender: 'female', dir: DIR.LEFT,
       config: { hairStyle: 'bangs', hairColor: 'black', glasses: 'round', topStyle: 'unlam_jacket', topColor: 'unlam' },
       dialog: '¡Entrá a cualquier aula entre la 134 y la 140! Siempre hay algún profe dando clase de Análisis, Física o Álgebra.'
+    });
+    H.addNPC(map, {
+      x: 10, y: 7, sitting: true, name: 'Gero (DIIT)', role: 'student', activity: '💻 Estudiando',
+      chatter: ['¿Cómo era Bhaskara?'],
+      gender: 'male', dir: DIR.UP,
+      config: { hairStyle: 'curly', hairColor: 'black', topStyle: 'hoodie', topColor: 'charcoal', backpack: true },
+      dialog: 'Dicen que si te sentás a tomar buenos apuntes en clase te suma hasta +3 en el examen.'
+    });
+    H.addNPC(map, {
+      x: 2, y: 8, name: 'Cande (Ing. Ind.)', role: 'student', activity: '🚶 A cursar',
+      chatter: ['Hoy toca la 138'],
+      gender: 'female', dir: DIR.RIGHT, speed: 52, pause: 0.8,
+      patrol: [{ x: 2, y: 8 }, { x: 16, y: 8 }],
+      config: { hairStyle: 'ponytail', hairColor: 'dkbrown', topStyle: 'unlam_jacket', topColor: 'unlam', backpack: true },
+      dialog: '¡Hola! ¿Cómo venís con el ingreso de Matemática, Geometría y Seminario?'
     });
     return map;
   }
@@ -242,7 +277,8 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       });
     });
 
-    // Fila media: 211, 210, 209, 208
+    // Pabellón fila media: 211, 210, 209, 208
+    H.buildPavilion(map, 9, 4, 12, 2, 'PABELLÓN 208–211');
     [211, 210, 209, 208].forEach(function (num, idx) {
       const x = 10 + idx * 3;
       H.addRoomDoor(map, {
@@ -252,7 +288,8 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       });
     });
 
-    // Aula Magna y Socioculturales (centro-oeste)
+    // Pabellón Aula Magna y Socioculturales (centro-oeste)
+    H.buildPavilion(map, 3, 6, 7, 3, 'PAB. AULA MAGNA');
     H.addRoomDoor(map, {
       x: 4, y: 8, label: 'AULA MAGNA',
       room: { id: 'aula_magna', title: 'Aula Magna UNLaM', subtitle: 'Sector 200s', type: 'auditorium', campusZone: zone, parentScene: 'sector_200_magna' },
@@ -262,6 +299,9 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       x: 8, y: 8, label: 'SOCIOCULT.',
       room: { id: 'socioculturales', title: 'Socioculturales', subtitle: 'Sector 200s', type: 'office', campusZone: zone, parentScene: 'sector_200_magna' },
       returnX: 8, returnY: 9, returnDir: DIR.DOWN
+    });
+    H.addProp(map, 21, 9, PROP.COLLECTIBLE_PIN, {
+      interact: { action: 'collect_pin', pinId: 'pin_magna', title: 'Pin UNLaM · Aula Magna', text: '¡Encontraste el pin dorado del sector 200s!' }
     });
 
     // Sur: Centro Est, Buffet, 207, 206, Graduados, 204, 203, 202, 201
@@ -315,6 +355,14 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       gender: 'female', dir: DIR.LEFT,
       config: { hairStyle: 'ponytail', hairColor: 'blonde', topStyle: 'hoodie', topColor: 'unlam', backpack: true },
       dialog: '¡Acá en el 200 tenés el Buffet y el Aula Magna! Justo estoy por entrar a la 203.'
+    });
+    H.addNPC(map, {
+      x: 12, y: 10, name: 'Toto (200s)', role: 'student', activity: '🚶 Al Buffet',
+      chatter: ['¿Salen empanadas?'],
+      gender: 'male', dir: DIR.RIGHT, speed: 54, pause: 0.8,
+      patrol: [{ x: 12, y: 10 }, { x: 21, y: 10 }],
+      config: { hairStyle: 'short', hairColor: 'blonde', topStyle: 'tshirt', topColor: 'coral', backpack: true },
+      dialog: 'En el pabellón 208–211 siempre hay fila, mejor llegar temprano.'
     });
     return map;
   }
@@ -379,6 +427,8 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     });
 
     H.addExitDoor(map, 7, h - 1, 'campus_exterior', 9, 93, DIR.DOWN, 'SALIR CAMPUS');
+    H.addLabel(map, 7, 1.5, 'PABELLÓN ARQUITECTURA & LABS', { color: '#f5d76e', bg: 'rgba(12,20,32,0.88)', size: 9 });
+    H.addProp(map, 6, 15, PROP.BENCH, { solid: true });
     return map;
   }
 

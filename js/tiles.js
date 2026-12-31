@@ -807,6 +807,27 @@ window.UNLaM = window.UNLaM || {};
         r(ctx, 8, 15, 7, 4, '#fecdd3');
         r(ctx, 10, 14, 2, 2, '#16a34a');
         break;
+      case PROP.COLLECTIBLE_PIN:
+        // Sombra suave en el suelo
+        r(ctx, 10, 25, 12, 3, 'rgba(0,0,0,0.28)');
+        // Escudo dorado UNLaM coleccionable
+        r(ctx, 9, 7, 14, 15, '#c48f18');
+        r(ctx, 11, 22, 10, 2, '#c48f18');
+        r(ctx, 13, 24, 6, 2, '#c48f18');
+        // Interior verde brillante
+        r(ctx, 11, 9, 10, 12, '#008751');
+        r(ctx, 13, 21, 6, 2, '#008751');
+        // Borde superior luminoso
+        r(ctx, 10, 7, 12, 2, '#f5d76e');
+        r(ctx, 10, 9, 1, 11, '#f5d76e');
+        // Estrella central blanca/dorada
+        r(ctx, 15, 11, 2, 8, '#fff7cc');
+        r(ctx, 12, 14, 8, 2, '#fff7cc');
+        r(ctx, 15, 14, 2, 2, '#ffffff');
+        // Destello
+        r(ctx, 21, 5, 2, 2, '#fff7cc');
+        r(ctx, 22, 4, 1, 4, '#f5d76e');
+        break;
       default:
         r(ctx, 8, 8, 16, 16, '#ff00ff');
     }

@@ -26,6 +26,12 @@
       onStartClass: function (session) {
         if (ui) ui.onStartClass(session);
       },
+      onStartMinigame: function (kind) {
+        if (ui) ui.onStartMinigame(kind);
+      },
+      onStartArcade: function (kind) {
+        if (ui) ui.onStartArcade(kind);
+      },
       onBanner: function (title, sub) {
         if (ui) ui.onBanner(title, sub);
       },
@@ -61,6 +67,9 @@
       },
       onGuardCatch: function (speaker, text, onDone) {
         if (ui) ui.onGuardCatch(speaker, text, onDone);
+      },
+      onGameOver: function (info, summary) {
+        if (ui) ui.onGameOver(info, summary);
       },
       onHintChange: function (text) {
         if (ui) ui.onHintChange(text);

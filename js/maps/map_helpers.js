@@ -78,6 +78,18 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     }
   }
 
+  // Construye un pabellón/bloque arquitectónico sólido para alojar puertas interiores reales
+  function buildPavilion(map, x, y, w, h, label, wallTile) {
+    fillRect(map, x, y, w, h, wallTile !== undefined ? wallTile : T.WALL_INT);
+    if (label) {
+      addLabel(map, x + w / 2, y + Math.min(0.65, h / 2), label, {
+        color: '#f5d76e',
+        bg: 'rgba(12, 20, 32, 0.9)',
+        size: 9
+      });
+    }
+  }
+
   function addProp(map, x, y, kind, options) {
     if (!inBounds(map, x, y)) return;
     const opts = options || {};
@@ -160,6 +172,7 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
       proximityRadius: spec.proximityRadius || 0,
       spriteKind: spec.spriteKind || null,
       interactionKind: spec.interactionKind || null,
+      sitting: !!spec.sitting,
       config: Object.assign({}, baseCfg, spec.config || {})
     });
   }
@@ -302,6 +315,7 @@ window.UNLaM.Maps = window.UNLaM.Maps || {};
     fillRect,
     borderRect,
     buildInteriorShell,
+    buildPavilion,
     addProp,
     clearPropsAt,
     addPortal,

@@ -36,7 +36,13 @@ window.UNLaM = window.UNLaM || {};
       M.buildRadio(),
       M.buildSectorAdmin(),
       M.buildDepartamento(),
-      M.buildPlazaSanJusto()
+      M.buildPlazaSanJusto(),
+      M.buildCasaAmigo(),
+      M.buildBarSanJusto(),
+      M.buildArcadeSanJusto(),
+      M.buildShoppingSanJusto(),
+      M.buildEstacionSanJusto(),
+      M.buildParqueSanJusto()
     ];
 
     list.forEach(function (map) {
@@ -66,6 +72,51 @@ window.UNLaM = window.UNLaM || {};
       category: 'building',
       sceneId: 'plaza_san_justo',
       x: 29, y: 14, dir: ns.DIR.LEFT,
+      campusZone: { x: 22, y: 110 }
+    });
+    directory.push({
+      id: 'dir_bar_san_justo',
+      title: '🍕 Pizzería & Bar El Farol',
+      subtitle: 'Peatonal Arieta · Comida, turno laboral y citas',
+      category: 'building',
+      sceneId: 'bar_san_justo',
+      x: 8, y: 10, dir: ns.DIR.UP,
+      campusZone: { x: 22, y: 110 }
+    });
+    directory.push({
+      id: 'dir_arcade_san_justo',
+      title: '🕹️ Arcade & Ciber San Justo',
+      subtitle: 'Peatonal Arieta · Caza-Bugs, Trivia y Kiosco Gamer',
+      category: 'building',
+      sceneId: 'arcade_san_justo',
+      x: 9, y: 11, dir: ns.DIR.UP,
+      campusZone: { x: 22, y: 110 }
+    });
+    directory.push({
+      id: 'dir_shopping_san_justo',
+      title: '🛍️ San Justo Shopping',
+      subtitle: 'Ruta 3 & Arieta · Cine, Patio de Comidas, Ruleta y Tienda Tech',
+      category: 'building',
+      sceneId: 'shopping_san_justo',
+      x: 10, y: 12, dir: ns.DIR.UP,
+      campusZone: { x: 22, y: 110 }
+    });
+    directory.push({
+      id: 'dir_estacion_san_justo',
+      title: '🚂 Estación San Justo & Feria',
+      subtitle: 'Andén Haedo–Temperley · Libros usados, churros, ritmo y adopción',
+      category: 'building',
+      sceneId: 'estacion_san_justo',
+      x: 9, y: 11, dir: ns.DIR.UP,
+      campusZone: { x: 22, y: 110 }
+    });
+    directory.push({
+      id: 'dir_parque_san_justo',
+      title: '🌳 Parque & Truco San Justo',
+      subtitle: 'Mesas de Truco, Parrilla Don Tito y Glorieta Freestyle',
+      category: 'building',
+      sceneId: 'parque_san_justo',
+      x: 11, y: 13, dir: ns.DIR.UP,
       campusZone: { x: 22, y: 110 }
     });
     directory.push({

@@ -157,6 +157,104 @@ window.UNLaM = window.UNLaM || {};
         { label: '“Metiendo el Ingreso a full”', reply: '¡Éxitos viejo! Después cuando llegues a PEB preparate para sudar.', effects: { energy: 5 } },
         { label: '“Suerte con esa integral”', reply: 'Gracias, la voy a necesitar más que el café del Buffet.', effects: { energy: 6 } }
       ]
+    },
+    {
+      id: 'tano',
+      name: 'Tano (El Farol)',
+      handle: '@tano.elfarol',
+      icon: '🍕',
+      bio: 'Pizzería & Bar El Farol · Peatonal Arieta',
+      location: 'Pizzería El Farol (Arieta)',
+      introDM: '¡Hola campeón/a! Los fines de semana tenemos 20% OFF en muzza y fugazzeta.',
+      dmPrompt: '¿Muzzarella clásica o fugazzeta rellena?',
+      dmChoices: [
+        { label: '“Fugazzeta rellena siempre”', reply: '¡Sabés de la vida! Te guardo la mejor porción.', effects: { hunger: 8 } },
+        { label: '“Muzza bien caliente”', reply: 'Un clásico que nunca falla en San Justo.', effects: { energy: 6 } }
+      ]
+    },
+    {
+      id: 'kira',
+      name: 'Kira (Speedrunner)',
+      handle: '@kira.gg',
+      icon: '🕹️',
+      bio: 'Récord en Caza-Bugs DIIT · Arcade San Justo',
+      location: 'Arcade & Ciber San Justo',
+      introDM: '¡GG! Te agregué desde el Arcade de Arieta. Cuando quieras revancha en Caza-Bugs caete.',
+      dmPrompt: '¿Bug dorado o evitar la bomba?',
+      dmChoices: [
+        { label: '“Voy directo al dorado (+2 pts)”', reply: 'Actitud de speedrunner total. ¡Nos vemos en el ranking!', effects: { energy: 8 } },
+        { label: '“Seguro y sin pisar bombas”', reply: 'Consistencia gana torneos. Buen criterio.', effects: { money: 400 } }
+      ]
+    },
+    {
+      id: 'lucho',
+      name: 'Lucho (Trivia)',
+      handle: '@lucho.trivia',
+      icon: '🧠',
+      bio: 'Anfitrión de Trivia UNLaM Express · Peatonal Arieta',
+      location: 'Arcade & Ciber San Justo',
+      introDM: '¡Buenas! Si metés 4/5 o más en la trivia ya entrás al salón de la fama del ciber.',
+      dmPrompt: '¿Qué tema te resulta más fácil en la trivia?',
+      dmChoices: [
+        { label: '“Datos de la UNLaM y San Justo”', reply: '¡Localía total! Tenés ventaja.', effects: { energy: 6 } },
+        { label: '“Tecnología e Ingeniería”', reply: 'Bien ahí futuro/a ingeniero/a.', effects: { money: 400 } }
+      ]
+    },
+    {
+      id: 'sofi_cine',
+      name: 'Sofi (Cine San Justo)',
+      handle: '@sofi.estrenos',
+      icon: '🎬',
+      bio: 'Boletería de Cine San Justo · Cartelera y pochoclos',
+      location: 'San Justo Shopping',
+      introDM: '¡Hola! Cuando necesites despejar de los parciales, en el Shopping siempre hay estreno 🍿',
+      dmPrompt: '¿Pochoclos dulces o salados?',
+      dmChoices: [
+        { label: '“Dulces siempre, sin dudar”', reply: '¡Team dulce! Te guardo lugar en la fila del medio.', effects: { energy: 10 } },
+        { label: '“Salados con buena gaseosa”', reply: '¡Clásico de cine de barrio! Cuando quieras volvés.', effects: { hunger: 8 } }
+      ]
+    },
+    {
+      id: 'mora_tren',
+      name: 'Mora (Música)',
+      handle: '@mora.anden',
+      icon: '🎵',
+      bio: 'Cantautora en el andén de Estación San Justo',
+      location: 'Estación San Justo',
+      introDM: '¡Ey! Gracias por pasar por el andén. Cuando quieras tiramos otra ronda de Ritmo 🎵',
+      dmPrompt: '¿Qué nota te cuesta más seguir en la secuencia?',
+      dmChoices: [
+        { label: '“Cuando se acelera arriba de ronda 5”', reply: '¡Es pura concentración! Con un café de andén sale solo.', effects: { energy: 8 } },
+        { label: '“¡Tengo oído absoluto!”', reply: 'Entonces ya estás listo/a para tocar en la Plaza.', effects: { money: 400 } }
+      ]
+    },
+    {
+      id: 'cabezon_truco',
+      name: 'El Cabezón (Truco)',
+      handle: '@cabezon.truco',
+      icon: '🃏',
+      bio: 'Campeón de las mesas de Truco del Parque San Justo',
+      location: 'Parque San Justo',
+      introDM: '¡Che fenómeno! Cuando quieras la revancha de Truco te espero con las cartas listas 🃏',
+      dmPrompt: '¿Con 33 de envido cantás de una?',
+      dmChoices: [
+        { label: '“¡Obvio, Real Envido y sin miedo!”', reply: '¡Esa es la actitud argentina! Te respeto.', effects: { energy: 8 } },
+        { label: '“Lo juego callado para atraparlos”', reply: 'Pura estrategia. Peligrosísimo/a en la mesa.', effects: { money: 400 } }
+      ]
+    },
+    {
+      id: 'klan_free',
+      name: 'Klan (Freestyler)',
+      handle: '@klan.barras',
+      icon: '🎤',
+      bio: 'Organizador de la Glorieta Freestyle · San Justo',
+      location: 'Parque San Justo',
+      introDM: '¡Respect! Alta rima metiste hoy en la glorieta del Parque 🎤🔥',
+      dmPrompt: '¿Qué ritmo preferís para tirar freestyle?',
+      dmChoices: [
+        { label: '“Boom bap clásico bien marcado”', reply: 'Old school de pura cepa. ¡Nos vemos en el próximo round!', effects: { energy: 8 } },
+        { label: '“Doble tempo sin respirar”', reply: '¡Tremendo flow! Te guardo lugar en la final.', effects: { money: 400 } }
+      ]
     }
   ];
 
@@ -209,7 +307,9 @@ window.UNLaM = window.UNLaM || {};
     }
 
     function addSystemPost(authorId, text, day) {
-      const def = getContactDef(authorId) || { id: authorId, name: authorId, handle: '@' + authorId, icon: '💬' };
+      const def = authorId === 'player'
+        ? { id: 'player', name: 'Vos', handle: '@vos.unlam', icon: '📸' }
+        : (getContactDef(authorId) || { id: authorId, name: authorId, handle: '@' + authorId, icon: '💬' });
       const post = {
         id: 'p_sys_' + (nextPostSeq++),
         authorId: def.id,

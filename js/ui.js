@@ -45,9 +45,31 @@ window.UNLaM = window.UNLaM || {};
     const hudQuestText = document.getElementById('hud-quest-text');
     const journalModal = document.getElementById('journal-modal');
     const journalBody = document.getElementById('journal-body');
+    const tabChapters = document.getElementById('tab-chapters');
     const tabQuests = document.getElementById('tab-quests');
     const tabBonds = document.getElementById('tab-bonds');
     const tabAchievements = document.getElementById('tab-achievements');
+    const gameoverModal = document.getElementById('gameover-modal');
+    const goTitle = document.getElementById('go-title');
+    const goSubtitle = document.getElementById('go-subtitle');
+    const goReason = document.getElementById('go-reason');
+    const goStats = document.getElementById('go-stats');
+    const btnGoRestart = document.getElementById('btn-go-restart');
+    const arcadeModal = document.getElementById('arcade-modal');
+    const arcadeTitle = document.getElementById('arcade-title');
+    const arcadeSubtitle = document.getElementById('arcade-subtitle');
+    const arcadeTimerEl = document.getElementById('arcade-timer');
+    const arcadeBody = document.getElementById('arcade-body');
+    const btnArcadeClose = document.getElementById('btn-arcade-close');
+    const victoryModal = document.getElementById('victory-modal');
+    const vicDiploma = document.getElementById('vic-diploma');
+    const vicGrades = document.getElementById('vic-grades');
+    const vicStats = document.getElementById('vic-stats');
+    const btnVicContinue = document.getElementById('btn-vic-continue');
+    const btnVicRestart = document.getElementById('btn-vic-restart');
+    let arcadeTimerInt = null;
+    let arcadeSpawnInt = null;
+    let arcadeState = null;
     const classModal = document.getElementById('class-modal');
     const classTitle = document.getElementById('class-title');
     const classSubtitle = document.getElementById('class-subtitle');
@@ -61,6 +83,19 @@ window.UNLaM = window.UNLaM || {};
     const tabKContacts = document.getElementById('tab-k-contacts');
     const phoneDailyEventBtn = document.getElementById('phone-daily-event-btn');
     const btnHomePlaza = document.getElementById('btn-home-plaza');
+    const btnMusic = document.getElementById('btn-music');
+    const minigameModal = document.getElementById('minigame-modal');
+    const mgTitle = document.getElementById('mg-title');
+    const mgSubtitle = document.getElementById('mg-subtitle');
+    const mgScoreEl = document.getElementById('mg-score');
+    const mgShotsRow = document.getElementById('mg-shots-row');
+    const mgTargetEl = document.getElementById('mg-target');
+    const mgCursorEl = document.getElementById('mg-cursor');
+    const mgFeedbackEl = document.getElementById('mg-feedback');
+    const btnMgShoot = document.getElementById('btn-mg-shoot');
+    const btnMgClose = document.getElementById('btn-mg-close');
+    let mgState = null;
+    let mgRaf = null;
     let phoneTab = 'feed';
     let activeChatId = null;
     let classInterval = null;
@@ -221,16 +256,28 @@ window.UNLaM = window.UNLaM || {};
                        !academicsModal.classList.contains('hidden') ||
                        !examModal.classList.contains('hidden') ||
                        !classModal.classList.contains('hidden') ||
+                       !minigameModal.classList.contains('hidden') ||
                        !phoneModal.classList.contains('hidden') ||
                        !journalModal.classList.contains('hidden') ||
+                       (arcadeModal && !arcadeModal.classList.contains('hidden')) ||
+                       (victoryModal && !victoryModal.classList.contains('hidden')) ||
+                       (gameoverModal && !gameoverModal.classList.contains('hidden')) ||
                        dialogueOpen;
       engine.setInputLocked(anyModal);
+      const tc = document.getElementById('touch-controls');
+      if (tc) {
+        tc.classList.toggle('controls-hidden', anyModal || !started);
+      }
     }
 
     function updateStoryUI(st) {
       if (!st) return;
-      if (st.activeMain) {
-        hudQuestText.textContent = '📌 ' + st.activeMain.title + ' (' + st.activeMain.progress + ')';
+      if (st.nextLocalChapter) {
+        hudQuestText.textContent = '📖 Cap. ' + st.nextLocalChapter.num + ': ' + st.nextLocalChapter.title + ' · [Q]';
+      } else if (st.activeLocalQuest) {
+        hudQuestText.textContent = '📌 ' + st.activeLocalQuest.title + ' (' + st.activeLocalQuest.progress + ')';
+      } else if (st.currentZoneLabel) {
+        hudQuestText.textContent = '✅ ' + st.currentZoneLabel + ' al día · [Q]';
       } else if (st.storyComplete) {
         hudQuestText.textContent = '🎓 ¡Historia del Ingreso completada! (Q)';
       }
@@ -242,34 +289,93 @@ window.UNLaM = window.UNLaM || {};
     function renderJournal(st) {
       const data = st || engine.getStoryState();
       if (!data) return;
+      if (tabChapters) tabChapters.classList.toggle('active', journalTab === 'chapters');
       tabQuests.classList.toggle('active', journalTab === 'quests');
       tabBonds.classList.toggle('active', journalTab === 'bonds');
       if (tabAchievements) tabAchievements.classList.toggle('active', journalTab === 'achievements');
       journalBody.innerHTML = '';
 
-      if (journalTab === 'quests') {
-        const hdrMain = document.createElement('div');
-        hdrMain.className = 'opt-label';
-        hdrMain.textContent = 'Misiones principales (Ingreso + Grupo de Estudio)';
-        journalBody.appendChild(hdrMain);
+      if (journalTab === 'chapters') {
+        const chList = data.chapters || [];
+        const hdrCh = document.createElement('div');
+        hdrCh.className = 'opt-label';
+        hdrCh.textContent = 'Crónicas del Ingreso UNLaM · ' + (data.chaptersDoneCount || 0) + ' / ' + (data.chaptersTotal || chList.length) + ' capítulos';
+        journalBody.appendChild(hdrCh);
 
-        data.mainQuests.forEach(function (q) {
+        chList.forEach(function (ch) {
           const row = document.createElement('div');
-          row.className = 'shop-row' + (q.done ? ' quest-done' : '');
+          row.className = 'shop-row' + (ch.done ? ' quest-done' : (ch.availableNow ? '' : ' achievement-locked'));
+          const statusHtml = ch.done
+            ? '<span class="shop-price">Completado</span>'
+            : ch.canPlayHere
+              ? '<button type="button" class="pixel-btn pixel-btn-sm pixel-btn-primary btn-play-chapter">▶ Jugar</button>'
+              : ch.availableNow
+                ? '<span class="shop-price">📍 ' + (ch.locationLabel || 'Otro lugar') + '</span>'
+                : '<span class="shop-price">Día ' + ch.triggerDay + ' 🔒</span>';
           row.innerHTML =
-            '<div><div class="shop-row-name">' + (q.done ? '✅ ' : '📌 ') + q.title + '</div>' +
-            '<div class="shop-row-desc">' + q.desc + '</div></div>' +
-            '<div class="shop-row-right"><span class="shop-price">' + (q.done ? 'Completa' : q.progress + ' · +$' + q.reward) + '</span></div>';
+            '<div><div class="shop-row-name">' + (ch.done ? '✅ ' : (ch.canPlayHere ? '📖 ' : (ch.availableNow ? '📍 ' : '🔒 '))) + 'Cap. ' + ch.num + ' · ' + ch.title + '</div>' +
+            '<div class="shop-row-desc">' + (ch.locationLabel ? ch.locationLabel + ' · ' : '') + ch.speaker + ' · ' + (ch.unlocked ? ch.text.slice(0, 90) + (ch.text.length > 90 ? '…' : '') : 'Se desbloquea el Día ' + ch.triggerDay + ' del Ingreso.') + '</div></div>' +
+            '<div class="shop-row-right">' + statusHtml + '</div>';
+          const playBtn = row.querySelector('.btn-play-chapter');
+          if (playBtn) {
+            playBtn.addEventListener('click', function () {
+              ns.Audio.playInteract();
+              journalModal.classList.add('hidden');
+              updateLock();
+              if (engine.triggerNextChapter) engine.triggerNextChapter();
+            });
+          }
           journalBody.appendChild(row);
         });
+      } else if (journalTab === 'quests') {
+        if (data.dailyChallenges && Array.isArray(data.dailyChallenges.list)) {
+          const dc = data.dailyChallenges;
+          const dcBox = document.createElement('div');
+          dcBox.className = 'shop-row';
+          dcBox.style.flexDirection = 'column';
+          dcBox.style.alignItems = 'stretch';
+          dcBox.style.gap = '4px';
+          dcBox.innerHTML =
+            '<div class="opt-label">🎯 Desafíos de Hoy (' + dc.doneCount + '/3 · +$800 c/u · +$1.500 por los 3)</div>' +
+            dc.list.map(function (c) {
+              return '<div class="shop-row-desc">' + (c.done ? '✅ ' : '⬜ ') + c.icon + ' ' + c.label + '</div>';
+            }).join('');
+          journalBody.appendChild(dcBox);
+        }
+        const localMain = Array.isArray(data.localMainQuests) ? data.localMainQuests : data.mainQuests;
+        const localSide = Array.isArray(data.localSideQuests) ? data.localSideQuests : data.sideQuests;
+        const zoneLbl = data.currentZoneLabel || '🏫 Campus UNLaM';
+
+        if (localMain.length > 0) {
+          const hdrMain = document.createElement('div');
+          hdrMain.className = 'opt-label';
+          hdrMain.textContent = 'Misiones principales en ' + zoneLbl;
+          journalBody.appendChild(hdrMain);
+
+          localMain.forEach(function (q) {
+            const row = document.createElement('div');
+            row.className = 'shop-row' + (q.done ? ' quest-done' : '');
+            row.innerHTML =
+              '<div><div class="shop-row-name">' + (q.done ? '✅ ' : '📌 ') + q.title + '</div>' +
+              '<div class="shop-row-desc">' + q.desc + '</div></div>' +
+              '<div class="shop-row-right"><span class="shop-price">' + (q.done ? 'Completa' : q.progress + ' · +$' + q.reward) + '</span></div>';
+            journalBody.appendChild(row);
+          });
+        }
 
         const hdrSide = document.createElement('div');
         hdrSide.className = 'opt-label';
         hdrSide.style.marginTop = '8px';
-        hdrSide.textContent = 'Misiones secundarias';
+        hdrSide.textContent = 'Misiones en ' + zoneLbl;
         journalBody.appendChild(hdrSide);
 
-        data.sideQuests.forEach(function (q) {
+        if (localSide.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'shop-row-desc';
+          empty.textContent = 'No hay misiones secundarias pendientes en este lugar.';
+          journalBody.appendChild(empty);
+        }
+        localSide.forEach(function (q) {
           const row = document.createElement('div');
           row.className = 'shop-row' + (q.done ? ' quest-done' : '');
           row.innerHTML =
@@ -281,13 +387,15 @@ window.UNLaM = window.UNLaM || {};
       } else if (journalTab === 'bonds') {
         data.companions.forEach(function (c) {
           const pct = Math.min(100, Math.round((c.affinity / 100) * 100));
+          const romVal = c.romance || 0;
+          const romStatus = c.romanceStatus || '👋 Amistad';
           const row = document.createElement('div');
           row.className = 'shop-row';
           row.innerHTML =
-            '<div><div class="shop-row-name">' + c.icon + ' ' + c.name + ' · Rango ' + c.rank + '/3</div>' +
+            '<div><div class="shop-row-name">' + c.icon + ' ' + c.name + ' · Rango ' + c.rank + '/3 · ' + romStatus + '</div>' +
             '<div class="shop-row-desc">' + c.location + ' · ' + (c.perkActive ? '✅ ' : '🔒 ') + c.perkLabel + '</div>' +
             '<div class="bond-bar"><div class="bond-fill" style="width:' + pct + '%"></div></div></div>' +
-            '<div class="shop-row-right"><span class="shop-price">' + c.affinity + '/100</span></div>';
+            '<div class="shop-row-right"><span class="shop-price">' + c.affinity + '/100<br>💘 ' + romVal + '</span></div>';
           journalBody.appendChild(row);
         });
       } else {
@@ -326,9 +434,9 @@ window.UNLaM = window.UNLaM || {};
       hudCourse.classList.remove('exam-due');
       if (st.stage === 'graduated') {
         hudCourseText.textContent = '🎓 ¡Ingreso de Ingeniería aprobado!';
-      } else if (st.stage === 'disqualified' && st.currentSubject) {
+      } else if ((st.stage === 'game_over' || st.stage === 'disqualified') && st.currentSubject) {
         hudCourse.classList.add('exam-due');
-        hudCourseText.textContent = '⛔ INHABILITADO · ' + st.currentSubject.name + ' (' + st.absences + '/' + st.maxAbsences + ' faltas) · [L]';
+        hudCourseText.textContent = '💀 GAME OVER · ' + st.currentSubject.name;
       } else if (st.stage === 'exam_scheduled' && st.currentSubject) {
         hudCourse.classList.add('exam-due');
         hudCourseText.textContent = '📝 EXAMEN ' + st.currentSubject.name + ' · Día ' + st.examDay + ' 08:00 · ' + st.currentSubject.roomLabel;
@@ -400,17 +508,52 @@ window.UNLaM = window.UNLaM || {};
       updateLock();
     }
 
+    function showGameOverModal(info, summary) {
+      stopExamTimer();
+      stopClassTimer();
+      stopMinigameLoop();
+      examState = null;
+      classState = null;
+      mgState = null;
+      dialogueChoicesCb = null;
+      dialogueOnClose = null;
+      dialogueOpen = false;
+      dialogueBox.classList.add('hidden');
+      [examModal, classModal, homeModal, academicsModal, journalModal, phoneModal, shopModal, bagModal, mapModal, studyModal, minigameModal, arcadeModal, victoryModal, helpModal, creatorModal].forEach(function (m) {
+        if (m) m.classList.add('hidden');
+      });
+
+      const subjName = (info && info.subject && info.subject.name) ? info.subject.name : 'el Ingreso';
+      if (info && info.reason === 'failed_exam') {
+        goTitle.innerHTML = '💀 EXAMEN <span class="title-accent">DESAPROBADO</span>';
+        goSubtitle.textContent = 'No alcanzaste la nota mínima (4/10) en ' + subjName + '.';
+        goReason.textContent = 'Desaprobaste ' + subjName + ' con ' + (info.grade !== undefined ? info.grade : 0) + '/10 (' + (info.correctCount || 0) + '/' + (info.totalQuestions || 5) + ' correctas). En este modo, desaprobar un examen termina la partida.';
+      } else {
+        goTitle.innerHTML = '💀 LIBRE POR <span class="title-accent">FALTAS</span>';
+        goSubtitle.textContent = 'Superaste el límite permitido de inasistencias.';
+        goReason.textContent = 'Acumulaste ' + ((info && info.absences) || 5) + ' faltas en ' + subjName + ' (máximo ' + ((info && info.maxAbsences) || 4) + '). Quedaste libre y tu partida terminó.';
+      }
+
+      const sum = summary || (engine.getRunSummary ? engine.getRunSummary() : null) || {};
+      goStats.innerHTML =
+        '<div class="gameover-stat"><span>📅 Días jugados</span><strong>' + (sum.day || 1) + '</strong></div>' +
+        '<div class="gameover-stat"><span>📘 Materias aprobadas</span><strong>' + (sum.passedCount || 0) + ' / ' + (sum.totalSubjects || 3) + '</strong></div>' +
+        '<div class="gameover-stat"><span>📖 Capítulos historia</span><strong>' + (sum.chaptersDone || 0) + ' / ' + (sum.chaptersTotal || 10) + '</strong></div>' +
+        '<div class="gameover-stat"><span>🏆 Logros</span><strong>' + (sum.achievementsCount || 0) + ' / ' + (sum.achievementsTotal || 48) + '</strong></div>';
+
+      if (gameoverModal) gameoverModal.classList.remove('hidden');
+      updateLock();
+    }
+
     function renderAcademicsModal(st) {
       const ac = st || engine.getAcademicsState();
       if (!ac) return;
       academicsList.innerHTML = '';
       ac.subjects.forEach(function (subj) {
         let badge = 'Bloqueada';
-        let extra = '';
         if (subj.status === 'passed') badge = '✅ Aprobada (' + subj.grade + '/10)';
-        else if (subj.status === 'disqualified') {
-          badge = '⛔ Inhabilitada (' + ac.absences + '/' + ac.maxAbsences + ')';
-          extra = '<button type="button" class="pixel-btn pixel-btn-sm pixel-btn-primary btn-reenroll">Recursar</button>';
+        else if (subj.status === 'game_over' || subj.status === 'disqualified') {
+          badge = '💀 Fin de la partida';
         } else if (subj.status === 'classes') {
           badge = ac.classesAttended + '/' + ac.requiredClasses + ' · Día ' + ac.nextClassDay + ' (08–12) · Faltas ' + ac.absences + '/' + ac.maxAbsences;
         } else if (subj.status === 'exam_scheduled') {
@@ -421,15 +564,7 @@ window.UNLaM = window.UNLaM || {};
         row.innerHTML =
           '<div><div class="shop-row-name">' + subj.icon + ' ' + subj.name + '</div>' +
           '<div class="shop-row-desc">' + subj.roomLabel + ' · Biblio: ' + subj.libSessions + 'h (+' + subj.libBonus + ' pts) · Clase/Apuntes: +' + (subj.classBonus || 0) + ' pts (' + (subj.classNotesScore || 0) + 'p)</div></div>' +
-          '<div class="shop-row-right"><span class="shop-price">' + badge + '</span>' + extra + '</div>';
-        const reBtn = row.querySelector('.btn-reenroll');
-        if (reBtn) {
-          reBtn.addEventListener('click', function () {
-            ns.Audio.playInteract();
-            engine.reenrollCurrentSubject();
-            renderAcademicsModal(engine.getAcademicsState());
-          });
-        }
+          '<div class="shop-row-right"><span class="shop-price">' + badge + '</span></div>';
         academicsList.appendChild(row);
       });
     }
@@ -528,23 +663,31 @@ window.UNLaM = window.UNLaM || {};
         updateLock();
         return;
       }
+      const reqClasses = (engine.getAcademicsState() && engine.getAcademicsState().requiredClasses) || 6;
       examBody.innerHTML =
         '<div class="exam-result">' +
         '<div class="exam-grade ' + (res.passed ? '' : 'fail') + '">' + res.grade + ' / 10</div>' +
-        '<div><strong>' + (res.passed ? '🎉 ¡APROBASTE ' + res.subject.name.toUpperCase() + '!' : '😢 Desaprobaste ' + res.subject.name) + '</strong></div>' +
+        '<div><strong>' + (res.passed ? '🎉 ¡APROBASTE ' + res.subject.name.toUpperCase() + '!' : '💀 DESAPROBASTE ' + res.subject.name.toUpperCase() + ' — GAME OVER') + '</strong></div>' +
         '<div class="modal-subtitle">Respuestas correctas: ' + res.correctCount + '/' + res.totalQuestions + ' (' + res.examPts + ' pts) + Biblioteca (+' + res.libBonus + ' pts) + Apuntes (+' + (res.classBonus || 0) + ' pts)</div>' +
         '<div class="home-status">' +
         (res.graduated ? '🎓 ¡Completaste todo el Ingreso Pre-Universitario de Ingeniería (Matemática, Geometría y Seminario)!' :
-         res.passed ? 'Siguiente materia asignada: <strong>' + res.nextSubject.name + '</strong> en ' + res.nextSubject.roomLabel + ' (16 clases).' :
-         'Recuperatorio programado para el <strong>Día ' + res.retakeDay + ' a las 08:00</strong>. ¡Pasá por la Biblioteca!') +
+         res.passed ? 'Siguiente materia asignada: <strong>' + res.nextSubject.name + '</strong> en ' + res.nextSubject.roomLabel + ' (' + reqClasses + ' clases cada 2 días).' :
+         '💀 No alcanzaste la nota mínima (4/10). ¡La partida ha terminado!') +
         '</div>' +
-        '<button id="btn-exam-done" type="button" class="pixel-btn pixel-btn-primary">Continuar</button>' +
+        '<button id="btn-exam-done" type="button" class="pixel-btn pixel-btn-primary">' + (res.graduated ? '🎓 Ver mi Diploma' : (res.passed ? 'Continuar' : '💀 Ver fin de la partida')) + '</button>' +
         '</div>';
       document.getElementById('btn-exam-done').addEventListener('click', function () {
-        ns.Audio.playInteract();
         examModal.classList.add('hidden');
         examState = null;
-        updateLock();
+        if (res.graduated) {
+          if (ns.Audio.playAchievement) ns.Audio.playAchievement();
+          showVictoryModal(res);
+        } else if (res.passed) {
+          ns.Audio.playInteract();
+          updateLock();
+        } else {
+          showGameOverModal(res.gameOver, res.runSummary || (engine.getRunSummary ? engine.getRunSummary() : null));
+        }
       });
     }
 
@@ -632,8 +775,9 @@ window.UNLaM = window.UNLaM || {};
     function enterClassExercisesPhase() {
       if (!classState || classState.phase === 'exercises') return;
       classState.phase = 'exercises';
-      classState.timeLeft = 25;
-      classTimerEl.textContent = '25s';
+      const exTime = 25 + ((classState.session && classState.session.extraExerciseSec) || 0);
+      classState.timeLeft = exTime;
+      classTimerEl.textContent = exTime + 's';
       classTimerEl.classList.remove('urgent');
       renderClassExercise();
     }
@@ -701,7 +845,7 @@ window.UNLaM = window.UNLaM || {};
         '<div class="home-status">' +
         'Sumaste <strong>+' + res.earnedPoints + ' pts</strong> de comprensión (Total: ' + res.classNotesScore + 'p · <strong>Bonus examen actual: +' + res.classBonus + ' pts</strong>).<br>' +
         (res.examJustScheduled
-          ? '📝 ¡Completaste las 16 clases! Tu examen es el <strong>Día ' + res.examDay + ' a las 08:00</strong> en ' + res.subject.roomLabel + '.'
+          ? '📝 ¡Completaste las ' + res.required + ' clases! Tu examen es el <strong>Día ' + res.examDay + ' a las 08:00</strong> en ' + res.subject.roomLabel + '.'
           : 'Clase ' + res.classesAttended + '/' + res.required + ' · Próxima: Día ' + res.nextClassDay + ' (08:00–12:00).') +
         '</div>' +
         '<button id="btn-class-done" type="button" class="pixel-btn pixel-btn-primary">Salir del aula</button>' +
@@ -742,6 +886,17 @@ window.UNLaM = window.UNLaM || {};
       phoneBody.innerHTML = '';
 
       if (phoneTab === 'feed') {
+        const photoBtn = document.createElement('button');
+        photoBtn.type = 'button';
+        photoBtn.className = 'pixel-btn pixel-btn-sm pixel-btn-primary';
+        photoBtn.textContent = '📸 Sacar foto aquí ([F])';
+        photoBtn.addEventListener('click', function () {
+          phoneModal.classList.add('hidden');
+          updateLock();
+          if (engine.takeCampusPhoto) engine.takeCampusPhoto();
+        });
+        phoneBody.appendChild(photoBtn);
+
         const comp = document.createElement('div');
         comp.className = 'kovac-composer';
         const lbl = document.createElement('div');
@@ -843,6 +998,42 @@ window.UNLaM = window.UNLaM || {};
             });
             phoneBody.appendChild(pingBtn);
           }
+
+          const isStoryComp = ns.Story && ns.Story.COMPANIONS.some(function (sc) { return sc.id === c.id; });
+          if (isStoryComp && engine.planHangout) {
+            const planWrap = document.createElement('div');
+            planWrap.className = 'kovac-composer';
+            const pLbl = document.createElement('div');
+            pLbl.className = 'opt-label';
+            pLbl.textContent = 'Organizar plan con ' + c.name.split(' ')[0];
+            planWrap.appendChild(pLbl);
+            const pRow = document.createElement('div');
+            pRow.className = 'chip-row';
+            [
+              { kind: 'friend_house', label: '🏡 Estudiar en su casa' },
+              { kind: 'home_guest', label: '🔑 Invitar a mi depto' },
+              { kind: 'biblioteca', label: '📚 Juntada Biblioteca' },
+              { kind: 'plaza', label: '🌳 Ir a la Plaza' },
+              { kind: 'bar', label: '🍕 Pizza en El Farol' },
+              { kind: 'arcade', label: '🕹️ Arcade San Justo' },
+              { kind: 'shopping', label: '🛍️ Shopping San Justo' },
+              { kind: 'parque', label: '🌳 Parque & Truco' }
+            ].forEach(function (pl) {
+              const pb = document.createElement('button');
+              pb.type = 'button';
+              pb.className = 'chip-btn';
+              pb.textContent = pl.label;
+              pb.addEventListener('click', function () {
+                ns.Audio.playDoor();
+                phoneModal.classList.add('hidden');
+                updateLock();
+                engine.planHangout(pl.kind, c.id);
+              });
+              pRow.appendChild(pb);
+            });
+            planWrap.appendChild(pRow);
+            phoneBody.appendChild(planWrap);
+          }
         } else {
           activeChatId = null;
           unlocked.forEach(function (c) {
@@ -876,6 +1067,665 @@ window.UNLaM = window.UNLaM || {};
           phoneBody.appendChild(row);
         });
       }
+    }
+
+    function stopArcadeLoops() {
+      if (arcadeTimerInt) { clearInterval(arcadeTimerInt); arcadeTimerInt = null; }
+      if (arcadeSpawnInt) { clearInterval(arcadeSpawnInt); arcadeSpawnInt = null; }
+    }
+
+    function closeArcadeModal() {
+      stopArcadeLoops();
+      arcadeState = null;
+      if (arcadeModal) arcadeModal.classList.add('hidden');
+      updateLock();
+    }
+
+    function showVictoryModal(examRes) {
+      const ac = engine.getAcademicsState();
+      const grades = (ac && ac.grades) || {};
+      const sum = (examRes && examRes.runSummary) || (engine.getRunSummary ? engine.getRunSummary() : {});
+      const subjects = (ac && ac.subjects) || [
+        { id: 'matematica', name: 'Matemática', icon: '📐' },
+        { id: 'geometria', name: 'Geometría', icon: '📏' },
+        { id: 'seminario', name: 'Seminario', icon: '📖' }
+      ];
+      let gSum = 0;
+      let gCnt = 0;
+      vicGrades.innerHTML = subjects.map(function (s) {
+        const g = grades[s.id];
+        if (typeof g === 'number') { gSum += g; gCnt += 1; }
+        return '<div class="gameover-stat"><span>' + s.icon + ' ' + s.name + '</span><strong>' + (g !== undefined ? g + ' / 10' : '—') + '</strong></div>';
+      }).join('');
+      const avg = gCnt > 0 ? (Math.round((gSum / gCnt) * 10) / 10) : 0;
+      vicDiploma.innerHTML =
+        'Se certifica que <strong>' + (charCfg.name || 'Estudiante') + '</strong> completó satisfactoriamente el <strong>Ingreso Pre-Universitario de Ingeniería (DIIT)</strong> en la UNLaM.<br>' +
+        'Promedio final: <strong class="title-accent">' + avg + ' / 10</strong>';
+      vicStats.innerHTML =
+        '<div class="gameover-stat"><span>📅 Días</span><strong>' + (sum.day || 1) + '</strong></div>' +
+        '<div class="gameover-stat"><span>📖 Capítulos</span><strong>' + (sum.chaptersDone || 0) + ' / ' + (sum.chaptersTotal || 10) + '</strong></div>' +
+        '<div class="gameover-stat"><span>🏆 Logros</span><strong>' + (sum.achievementsCount || 0) + ' / ' + (sum.achievementsTotal || 48) + '</strong></div>' +
+        '<div class="gameover-stat"><span>💰 Dinero</span><strong>' + (ns.Needs ? ns.Needs.formatMoney(sum.money || 0) : ('$' + (sum.money || 0))) + '</strong></div>';
+      if (victoryModal) victoryModal.classList.remove('hidden');
+      updateLock();
+    }
+
+    function startArcadeModal(kind) {
+      stopArcadeLoops();
+      if (!arcadeModal) return;
+      if (kind === 'truco') {
+        const suits = ['⚔️', '🪵', '🪙', '🏆']; // Espada, Basto, Oro, Copa
+        const rankMap = {
+          '1⚔️': 14, '1🪵': 13, '7⚔️': 12, '7🪙': 11,
+          '3': 10, '2': 9, '1': 8, '12': 7, '11': 6, '10': 5, '7': 4, '6': 3, '5': 2, '4': 1
+        };
+        const deck = [];
+        [1, 2, 3, 4, 5, 6, 7, 10, 11, 12].forEach(function (v) {
+          suits.forEach(function (s) {
+            const key = String(v) + s;
+            const power = rankMap[key] !== undefined ? rankMap[key] : (rankMap[String(v)] || v);
+            deck.push({ v, s, label: v + s, power });
+          });
+        });
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = deck[i]; deck[i] = deck[j]; deck[j] = tmp;
+        }
+        arcadeState = {
+          kind: 'truco',
+          playerHand: deck.slice(0, 3),
+          cpuHand: deck.slice(3, 6),
+          pWins: 0,
+          cWins: 0,
+          doubled: false,
+          history: [],
+          lastMsg: '¡Elegí tu carta para jugar la primera mano!',
+          finished: false
+        };
+        arcadeTitle.textContent = '🃏 Truco Argentino Express';
+        arcadeSubtitle.textContent = 'Al mejor de 3 manos · Cantá TRUCO para x2 premio';
+        arcadeTimerEl.textContent = '3M';
+        arcadeTimerEl.classList.remove('urgent');
+        arcadeModal.classList.remove('hidden');
+        updateLock();
+        renderArcadeTruco();
+        return;
+      }
+      if (kind === 'rhythm') {
+        const pads = [
+          { icon: '🎸', freq: 261.63, label: 'Do' },
+          { icon: '🥁', freq: 329.63, label: 'Mi' },
+          { icon: '🎹', freq: 392.00, label: 'Sol' },
+          { icon: '🎷', freq: 523.25, label: 'Do+' }
+        ];
+        arcadeState = {
+          kind: 'rhythm',
+          pads,
+          seq: [],
+          userIdx: 0,
+          round: 0,
+          playing: false,
+          lit: -1,
+          finished: false
+        };
+        arcadeTitle.textContent = '🎵 Ritmo en el Andén';
+        arcadeSubtitle.textContent = 'Escuchá y repetí la secuencia (Ronda 5 = logro)';
+        arcadeTimerEl.textContent = 'R1';
+        arcadeTimerEl.classList.remove('urgent');
+        arcadeModal.classList.remove('hidden');
+        updateLock();
+        nextRhythmRound();
+        return;
+      }
+      if (kind === 'memory') {
+        const syms = ['📐', '∫', 'π', '💻', '🧬', '🎓'];
+        const deck = syms.concat(syms);
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = deck[i]; deck[i] = deck[j]; deck[j] = tmp;
+        }
+        arcadeState = {
+          kind: 'memory',
+          deck,
+          matched: {},
+          open: [],
+          lock: false,
+          moves: 0,
+          pairs: 0,
+          timeLeft: 45,
+          finished: false
+        };
+        arcadeTitle.textContent = '🃏 Memotest de Fórmulas UNLaM';
+        arcadeSubtitle.textContent = 'Encontrá los 6 pares (45s · ≤10 mov. para logro)';
+        arcadeTimerEl.textContent = '45s';
+        arcadeTimerEl.classList.remove('urgent');
+        arcadeModal.classList.remove('hidden');
+        updateLock();
+        renderArcadeMemory();
+        arcadeTimerInt = setInterval(function () {
+          if (!arcadeState || arcadeState.finished) { stopArcadeLoops(); return; }
+          arcadeState.timeLeft -= 1;
+          arcadeTimerEl.textContent = Math.max(0, arcadeState.timeLeft) + 's';
+          arcadeTimerEl.classList.toggle('urgent', arcadeState.timeLeft <= 10);
+          if (arcadeState.timeLeft <= 0) finishArcadeMemory(false);
+        }, 1000);
+        return;
+      }
+      if (kind === 'trivia') {
+        const bank = (ns.Story && ns.Story.TRIVIA_BANK) ? ns.Story.TRIVIA_BANK.slice() : [];
+        for (let i = bank.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = bank[i]; bank[i] = bank[j]; bank[j] = tmp;
+        }
+        arcadeState = {
+          kind: 'trivia',
+          questions: bank.slice(0, 5),
+          idx: 0,
+          correct: 0,
+          timeLeft: 45,
+          finished: false
+        };
+        arcadeTitle.textContent = '🧠 Trivia UNLaM Express';
+        arcadeSubtitle.textContent = '5 preguntas sobre UNLaM, San Justo e Ingeniería';
+        arcadeTimerEl.textContent = '45s';
+        arcadeTimerEl.classList.remove('urgent');
+        arcadeModal.classList.remove('hidden');
+        updateLock();
+        renderArcadeTrivia();
+        arcadeTimerInt = setInterval(function () {
+          if (!arcadeState || arcadeState.finished) { stopArcadeLoops(); return; }
+          arcadeState.timeLeft -= 1;
+          arcadeTimerEl.textContent = Math.max(0, arcadeState.timeLeft) + 's';
+          arcadeTimerEl.classList.toggle('urgent', arcadeState.timeLeft <= 10);
+          if (arcadeState.timeLeft <= 0) finishArcadeTrivia();
+        }, 1000);
+        return;
+      }
+
+      // Modo Caza-Bugs DIIT (grilla 3x3 por 20s)
+      arcadeState = {
+        kind: 'reflex',
+        score: 0,
+        timeLeft: 20,
+        activeIdx: -1,
+        activeType: 'bug',
+        finished: false
+      };
+      arcadeTitle.textContent = '🕹️ Caza-Bugs DIIT';
+      arcadeSubtitle.textContent = '🐛 +1 · 🌟 +2 · 💣 -1 (20 segundos)';
+      arcadeTimerEl.textContent = '20s';
+      arcadeTimerEl.classList.remove('urgent');
+      arcadeModal.classList.remove('hidden');
+      updateLock();
+      renderArcadeReflex();
+      const spawnNext = function () {
+        if (!arcadeState || arcadeState.finished) return;
+        arcadeState.activeIdx = Math.floor(Math.random() * 9);
+        const r = Math.random();
+        arcadeState.activeType = r < 0.2 ? 'bomb' : (r < 0.42 ? 'gold' : 'bug');
+        renderArcadeReflex();
+      };
+      spawnNext();
+      arcadeSpawnInt = setInterval(spawnNext, 700);
+      arcadeTimerInt = setInterval(function () {
+        if (!arcadeState || arcadeState.finished) { stopArcadeLoops(); return; }
+        arcadeState.timeLeft -= 1;
+        arcadeTimerEl.textContent = Math.max(0, arcadeState.timeLeft) + 's';
+        arcadeTimerEl.classList.toggle('urgent', arcadeState.timeLeft <= 5);
+        if (arcadeState.timeLeft <= 0) finishArcadeReflex();
+      }, 1000);
+    }
+
+    function renderArcadeReflex() {
+      if (!arcadeState || arcadeState.kind !== 'reflex') return;
+      arcadeBody.innerHTML =
+        '<div class="arcade-hud"><span>Puntos: ' + arcadeState.score + '</span><span>🐛 +1 · 🌟 +2 · 💣 -1</span></div>' +
+        '<div class="arcade-grid"></div>';
+      const grid = arcadeBody.querySelector('.arcade-grid');
+      for (let i = 0; i < 9; i++) {
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'arcade-cell';
+        if (i === arcadeState.activeIdx) {
+          if (arcadeState.activeType === 'gold') { cell.classList.add('arcade-cell-gold'); cell.textContent = '🌟'; }
+          else if (arcadeState.activeType === 'bomb') { cell.classList.add('arcade-cell-bomb'); cell.textContent = '💣'; }
+          else { cell.classList.add('arcade-cell-bug'); cell.textContent = '🐛'; }
+        } else {
+          cell.textContent = '·';
+        }
+        cell.addEventListener('click', function () {
+          if (!arcadeState || arcadeState.finished || i !== arcadeState.activeIdx) return;
+          if (arcadeState.activeType === 'bomb') {
+            arcadeState.score = Math.max(0, arcadeState.score - 1);
+            if (ns.Audio.playMiss) ns.Audio.playMiss();
+          } else if (arcadeState.activeType === 'gold') {
+            arcadeState.score += 2;
+            if (ns.Audio.playSwish) ns.Audio.playSwish();
+          } else {
+            arcadeState.score += 1;
+            ns.Audio.playClick();
+          }
+          arcadeState.activeIdx = -1;
+          renderArcadeReflex();
+        });
+        grid.appendChild(cell);
+      }
+    }
+
+    function finishArcadeReflex() {
+      if (!arcadeState || arcadeState.finished) return;
+      arcadeState.finished = true;
+      stopArcadeLoops();
+      const res = engine.completeArcadeReflex ? engine.completeArcadeReflex(arcadeState.score) : { prize: 0, newBest: false, best: arcadeState.score, firstToday: false };
+      arcadeBody.innerHTML =
+        '<div class="exam-result">' +
+        '<div class="exam-grade">' + arcadeState.score + ' pts</div>' +
+        '<div><strong>' + (arcadeState.score >= 12 ? '🔥 ¡Maestro Caza-Bugs!' : '🕹️ ¡Buena partida!') + '</strong></div>' +
+        '<div class="modal-subtitle">' +
+        (res.firstToday ? 'Premio hoy: +$' + res.prize : 'Ya cobraste el premio de hoy') +
+        ' · Récord: ' + res.best + ' pts' + (res.newBest ? ' 🏆 ¡NUEVO RÉCORD!' : '') + '</div>' +
+        '<button id="btn-arc-done" type="button" class="pixel-btn pixel-btn-primary">Cerrar</button>' +
+        '</div>';
+      document.getElementById('btn-arc-done').addEventListener('click', function () {
+        ns.Audio.playInteract();
+        closeArcadeModal();
+      });
+    }
+
+    function renderArcadeTrivia() {
+      if (!arcadeState || arcadeState.kind !== 'trivia') return;
+      const q = arcadeState.questions[arcadeState.idx];
+      if (!q) { finishArcadeTrivia(); return; }
+      arcadeBody.innerHTML =
+        '<div class="arcade-hud"><span>Pregunta ' + (arcadeState.idx + 1) + ' / ' + arcadeState.questions.length + '</span><span>Aciertos: ' + arcadeState.correct + '</span></div>' +
+        '<div class="exam-question"></div>' +
+        '<div class="exam-options"></div>';
+      arcadeBody.querySelector('.exam-question').textContent = q.q;
+      const opts = arcadeBody.querySelector('.exam-options');
+      q.options.forEach(function (optText, i) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pixel-btn pixel-btn-block';
+        b.textContent = optText;
+        b.addEventListener('click', function () {
+          if (!arcadeState || arcadeState.finished) return;
+          if (i === q.answer) {
+            arcadeState.correct += 1;
+            if (ns.Audio.playSwish) ns.Audio.playSwish();
+          } else {
+            if (ns.Audio.playMiss) ns.Audio.playMiss();
+          }
+          arcadeState.idx += 1;
+          if (arcadeState.idx >= arcadeState.questions.length) finishArcadeTrivia();
+          else renderArcadeTrivia();
+        });
+        opts.appendChild(b);
+      });
+    }
+
+    function renderArcadeTruco() {
+      if (!arcadeState || arcadeState.kind !== 'truco') return;
+      const st = arcadeState;
+      const trucoBtnHtml = !st.doubled
+        ? '<button id="btn-truco-call" type="button" class="pixel-btn pixel-btn-sm pixel-btn-primary">🔥 ¡Cantar TRUCO! (x2)</button>'
+        : '<span class="shop-price">🔥 TRUCO x2 activo</span>';
+      arcadeBody.innerHTML =
+        '<div class="arcade-hud"><span>Vos: ' + st.pWins + ' · Cabezón: ' + st.cWins + '</span>' + trucoBtnHtml + '</div>' +
+        '<div class="truco-table">' +
+        '<div class="shop-row-desc">' + st.lastMsg + '</div>' +
+        (st.history.length ? '<div class="shop-row-desc" style="margin-top:6px">' + st.history.join(' · ') + '</div>' : '') +
+        '</div>' +
+        '<div class="opt-label" style="margin:6px 0">Tus cartas</div>' +
+        '<div class="truco-hand"></div>';
+      const callBtn = document.getElementById('btn-truco-call');
+      if (callBtn) {
+        callBtn.addEventListener('click', function () {
+          if (!arcadeState || arcadeState.finished || arcadeState.doubled) return;
+          arcadeState.doubled = true;
+          if (ns.Audio && ns.Audio.playSwish) ns.Audio.playSwish();
+          arcadeState.lastMsg = '¡QUIERO RETRUCO! Premio duplicado a $3.000 si ganás.';
+          renderArcadeTruco();
+        });
+      }
+      const hand = arcadeBody.querySelector('.truco-hand');
+      st.playerHand.forEach(function (card, idx) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'truco-card-btn';
+        b.innerHTML = '<strong>' + card.v + '</strong><span>' + card.s + '</span>';
+        b.addEventListener('click', function () {
+          if (!arcadeState || arcadeState.finished) return;
+          ns.Audio.playClick();
+          const pCard = st.playerHand.splice(idx, 1)[0];
+          const cCard = st.cpuHand.shift();
+          let roundTag = '';
+          if (pCard.power > cCard.power) {
+            st.pWins += 1;
+            roundTag = '🟢 ' + pCard.label + ' > ' + cCard.label;
+            st.lastMsg = '¡Ganaste la mano! Tu ' + pCard.label + ' mató al ' + cCard.label + ' de El Cabezón.';
+          } else if (cCard.power > pCard.power) {
+            st.cWins += 1;
+            roundTag = '🔴 ' + pCard.label + ' < ' + cCard.label;
+            st.lastMsg = 'Te la ganó El Cabezón: ' + cCard.label + ' superó a tu ' + pCard.label + '.';
+          } else {
+            roundTag = '🟡 Parda ' + pCard.label + '=' + cCard.label;
+            st.lastMsg = '¡Parda! Empataron con ' + pCard.label + ' vs ' + cCard.label + '.';
+          }
+          st.history.push(roundTag);
+          if (st.pWins >= 2 || st.cWins >= 2 || st.playerHand.length === 0) {
+            finishArcadeTruco();
+          } else {
+            renderArcadeTruco();
+          }
+        });
+        hand.appendChild(b);
+      });
+    }
+
+    function finishArcadeTruco() {
+      if (!arcadeState || arcadeState.finished) return;
+      arcadeState.finished = true;
+      const won = arcadeState.pWins > arcadeState.cWins || (arcadeState.pWins === arcadeState.cWins && arcadeState.doubled);
+      const res = engine.completeArcadeTruco ? engine.completeArcadeTruco(won, arcadeState.doubled) : { prize: 0, wins: 0, firstToday: false };
+      arcadeBody.innerHTML =
+        '<div class="exam-result">' +
+        '<div class="exam-grade ' + (won ? '' : 'fail') + '">' + (won ? '¡GANASTE!' : 'PERDISTE') + '</div>' +
+        '<div><strong>' + arcadeState.pWins + ' - ' + arcadeState.cWins + (arcadeState.doubled ? ' (TRUCO x2)' : '') + '</strong></div>' +
+        '<div class="modal-subtitle">' + arcadeState.history.join(' · ') + '</div>' +
+        '<div class="modal-subtitle">' +
+        (won ? (res.firstToday ? 'Premio hoy: +$' + res.prize : 'Ya cobraste el premio de hoy') : '¡Pedí la revancha en la mesa!') +
+        ' · Victorias Truco: ' + res.wins + '</div>' +
+        '<button id="btn-arc-done" type="button" class="pixel-btn pixel-btn-primary">Cerrar</button>' +
+        '</div>';
+      document.getElementById('btn-arc-done').addEventListener('click', function () {
+        ns.Audio.playInteract();
+        closeArcadeModal();
+      });
+    }
+
+    function nextRhythmRound() {
+      if (!arcadeState || arcadeState.kind !== 'rhythm' || arcadeState.finished) return;
+      arcadeState.seq.push(Math.floor(Math.random() * 4));
+      arcadeState.userIdx = 0;
+      arcadeState.playing = true;
+      arcadeTimerEl.textContent = 'R' + arcadeState.seq.length;
+      renderArcadeRhythm('Escuchá la secuencia...');
+      const seqCopy = arcadeState.seq.slice();
+      let step = 0;
+      const playStep = function () {
+        if (!arcadeState || arcadeState.kind !== 'rhythm' || arcadeState.finished) return;
+        if (step >= seqCopy.length) {
+          arcadeState.lit = -1;
+          arcadeState.playing = false;
+          renderArcadeRhythm('¡Tu turno! Repetí ' + seqCopy.length + ' nota(s)');
+          return;
+        }
+        const padIdx = seqCopy[step];
+        arcadeState.lit = padIdx;
+        if (ns.Audio && ns.Audio.playNote) ns.Audio.playNote(arcadeState.pads[padIdx].freq, 0.24);
+        renderArcadeRhythm('Escuchando (' + (step + 1) + '/' + seqCopy.length + ')');
+        step += 1;
+        setTimeout(function () {
+          if (!arcadeState || arcadeState.kind !== 'rhythm' || arcadeState.finished) return;
+          arcadeState.lit = -1;
+          renderArcadeRhythm('Escuchando...');
+          setTimeout(playStep, 160);
+        }, 320);
+      };
+      setTimeout(playStep, 450);
+    }
+
+    function renderArcadeRhythm(msg) {
+      if (!arcadeState || arcadeState.kind !== 'rhythm') return;
+      arcadeBody.innerHTML =
+        '<div class="arcade-hud"><span>Rondas superadas: ' + arcadeState.round + '</span><span>' + (msg || '') + '</span></div>' +
+        '<div class="rhythm-grid"></div>';
+      const grid = arcadeBody.querySelector('.rhythm-grid');
+      arcadeState.pads.forEach(function (p, i) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'rhythm-pad' + (arcadeState.lit === i ? ' rhythm-pad-lit' : '');
+        b.disabled = arcadeState.playing;
+        b.innerHTML = '<span>' + p.icon + '</span><small>' + p.label + '</small>';
+        b.addEventListener('click', function () {
+          if (!arcadeState || arcadeState.kind !== 'rhythm' || arcadeState.playing || arcadeState.finished) return;
+          if (ns.Audio && ns.Audio.playNote) ns.Audio.playNote(p.freq, 0.18);
+          if (arcadeState.seq[arcadeState.userIdx] === i) {
+            arcadeState.userIdx += 1;
+            if (arcadeState.userIdx >= arcadeState.seq.length) {
+              arcadeState.round = arcadeState.seq.length;
+              if (arcadeState.round >= 8) {
+                finishArcadeRhythm();
+              } else {
+                arcadeState.playing = true;
+                setTimeout(nextRhythmRound, 380);
+              }
+            }
+          } else {
+            if (ns.Audio && ns.Audio.playMiss) ns.Audio.playMiss();
+            finishArcadeRhythm();
+          }
+        });
+        grid.appendChild(b);
+      });
+    }
+
+    function finishArcadeRhythm() {
+      if (!arcadeState || arcadeState.finished) return;
+      arcadeState.finished = true;
+      stopArcadeLoops();
+      const done = arcadeState.round;
+      const res = engine.completeArcadeRhythm ? engine.completeArcadeRhythm(done) : { prize: 0, newBest: false, best: done, firstToday: false };
+      arcadeBody.innerHTML =
+        '<div class="exam-result">' +
+        '<div class="exam-grade">' + done + ' rondas</div>' +
+        '<div><strong>' + (done >= 5 ? '🎵 ¡Estrella del Andén!' : '🎶 ¡Buen ritmo!') + '</strong></div>' +
+        '<div class="modal-subtitle">' +
+        (res.firstToday ? 'Premio hoy: +$' + res.prize + ' · +20% energía' : 'Ya cobraste el premio de hoy') +
+        ' · Récord: ' + res.best + ' rondas</div>' +
+        '<button id="btn-arc-done" type="button" class="pixel-btn pixel-btn-primary">Cerrar</button>' +
+        '</div>';
+      document.getElementById('btn-arc-done').addEventListener('click', function () {
+        ns.Audio.playInteract();
+        closeArcadeModal();
+      });
+    }
+
+    function renderArcadeMemory() {
+      if (!arcadeState || arcadeState.kind !== 'memory') return;
+      arcadeBody.innerHTML =
+        '<div class="arcade-hud"><span>Pares: ' + arcadeState.pairs + ' / 6</span><span>Movimientos: ' + arcadeState.moves + '</span></div>' +
+        '<div class="memory-grid"></div>';
+      const grid = arcadeBody.querySelector('.memory-grid');
+      arcadeState.deck.forEach(function (sym, i) {
+        const isMatched = !!arcadeState.matched[i];
+        const isOpen = arcadeState.open.indexOf(i) !== -1;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'memory-card' + (isMatched ? ' memory-card-matched' : (isOpen ? ' memory-card-open' : ''));
+        btn.textContent = (isMatched || isOpen) ? sym : '?';
+        btn.disabled = isMatched;
+        btn.addEventListener('click', function () {
+          if (!arcadeState || arcadeState.finished || arcadeState.lock || isMatched || isOpen) return;
+          ns.Audio.playClick();
+          arcadeState.open.push(i);
+          if (arcadeState.open.length === 2) {
+            arcadeState.moves += 1;
+            const a = arcadeState.open[0];
+            const b = arcadeState.open[1];
+            if (arcadeState.deck[a] === arcadeState.deck[b]) {
+              arcadeState.matched[a] = true;
+              arcadeState.matched[b] = true;
+              arcadeState.pairs += 1;
+              arcadeState.open = [];
+              if (ns.Audio.playSwish) ns.Audio.playSwish();
+              if (arcadeState.pairs >= 6) {
+                finishArcadeMemory(true);
+                return;
+              }
+            } else {
+              arcadeState.lock = true;
+              renderArcadeMemory();
+              setTimeout(function () {
+                if (!arcadeState || arcadeState.finished) return;
+                arcadeState.open = [];
+                arcadeState.lock = false;
+                renderArcadeMemory();
+              }, 520);
+              return;
+            }
+          }
+          renderArcadeMemory();
+        });
+        grid.appendChild(btn);
+      });
+    }
+
+    function finishArcadeMemory(won) {
+      if (!arcadeState || arcadeState.finished) return;
+      arcadeState.finished = true;
+      stopArcadeLoops();
+      if (!won) {
+        arcadeBody.innerHTML =
+          '<div class="exam-result">' +
+          '<div class="exam-grade fail">' + arcadeState.pairs + ' / 6</div>' +
+          '<div><strong>⏰ ¡Se terminó el tiempo!</strong></div>' +
+          '<div class="modal-subtitle">Encontraste ' + arcadeState.pairs + ' pares en ' + arcadeState.moves + ' movimientos. ¡Probá de nuevo!</div>' +
+          '<button id="btn-arc-done" type="button" class="pixel-btn pixel-btn-primary">Cerrar</button>' +
+          '</div>';
+        document.getElementById('btn-arc-done').addEventListener('click', closeArcadeModal);
+        return;
+      }
+      const res = engine.completeArcadeMemory ? engine.completeArcadeMemory(arcadeState.moves) : { prize: 0, newBest: false, best: arcadeState.moves, firstToday: false, tutorBonus: 0 };
+      arcadeBody.innerHTML =
+        '<div class="exam-result">' +
+        '<div class="exam-grade">' + arcadeState.moves + ' mov.</div>' +
+        '<div><strong>' + (arcadeState.moves <= 10 ? '🃏 ¡Memoria Fotográfica!' : '🎉 ¡Completaste el Memotest!') + '</strong></div>' +
+        '<div class="modal-subtitle">' +
+        (res.firstToday ? 'Premio hoy: +$' + res.prize + (res.tutorBonus ? ' · +' + res.tutorBonus + ' pts comprensión' : '') : 'Ya cobraste el premio de hoy') +
+        ' · Récord: ' + res.best + ' mov.</div>' +
+        '<button id="btn-arc-done" type="button" class="pixel-btn pixel-btn-primary">Cerrar</button>' +
+        '</div>';
+      document.getElementById('btn-arc-done').addEventListener('click', function () {
+        ns.Audio.playInteract();
+        closeArcadeModal();
+      });
+    }
+
+    function finishArcadeTrivia() {
+      if (!arcadeState || arcadeState.finished) return;
+      arcadeState.finished = true;
+      stopArcadeLoops();
+      const total = arcadeState.questions.length || 5;
+      const res = engine.completeArcadeTrivia ? engine.completeArcadeTrivia(arcadeState.correct, total) : { prize: 0, newBest: false, best: arcadeState.correct, firstToday: false, tutorBonus: 0 };
+      arcadeBody.innerHTML =
+        '<div class="exam-result">' +
+        '<div class="exam-grade">' + arcadeState.correct + ' / ' + total + '</div>' +
+        '<div><strong>' + (arcadeState.correct >= 4 ? '🧠 ¡Cerebro UNLaM!' : '📚 ¡Buen intento!') + '</strong></div>' +
+        '<div class="modal-subtitle">' +
+        (res.firstToday ? 'Premio hoy: +$' + res.prize + (res.tutorBonus ? ' · +' + res.tutorBonus + ' pts comprensión' : '') : 'Ya cobraste el premio de hoy') +
+        ' · Récord: ' + res.best + '/' + total + '</div>' +
+        '<button id="btn-arc-done" type="button" class="pixel-btn pixel-btn-primary">Cerrar</button>' +
+        '</div>';
+      document.getElementById('btn-arc-done').addEventListener('click', function () {
+        ns.Audio.playInteract();
+        closeArcadeModal();
+      });
+    }
+
+    function stopMinigameLoop() {
+      if (mgRaf) {
+        cancelAnimationFrame(mgRaf);
+        mgRaf = null;
+      }
+    }
+
+    function renderMinigameUI() {
+      if (!mgState) return;
+      mgScoreEl.textContent = 'Aciertos: ' + mgState.hits + ' / ' + mgState.shots.length + ' (de 5)';
+      mgShotsRow.innerHTML = mgState.shots.map(function (ok) { return ok ? '🟢' : '🔴'; }).join(' ') +
+        ' ' + Array(Math.max(0, 5 - mgState.shots.length)).fill('⚪').join(' ');
+      mgTargetEl.style.left = mgState.targetMin + '%';
+      mgTargetEl.style.width = (mgState.targetMax - mgState.targetMin) + '%';
+    }
+
+    function tickMinigame() {
+      if (!mgState || mgState.finished) { stopMinigameLoop(); return; }
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - mgState.lastTs) / 1000);
+      mgState.lastTs = now;
+      mgState.pos += mgState.dir * mgState.speed * dt;
+      if (mgState.pos >= 100) { mgState.pos = 100; mgState.dir = -1; }
+      if (mgState.pos <= 0) { mgState.pos = 0; mgState.dir = 1; }
+      mgCursorEl.style.left = mgState.pos + '%';
+      mgRaf = requestAnimationFrame(tickMinigame);
+    }
+
+    function shootMinigame() {
+      if (!mgState || mgState.finished) return;
+      const hit = mgState.pos >= mgState.targetMin && mgState.pos <= mgState.targetMax;
+      mgState.shots.push(hit);
+      if (hit) {
+        mgState.hits += 1;
+        if (ns.Audio.playSwish) ns.Audio.playSwish();
+        mgFeedbackEl.classList.remove('err');
+        mgFeedbackEl.textContent = mgState.kind === 'penalty' ? '⚽ ¡GOLAZO!' : '🏀 ¡TRIPLE / ADENTRO!';
+      } else {
+        if (ns.Audio.playMiss) ns.Audio.playMiss();
+        mgFeedbackEl.classList.add('err');
+        mgFeedbackEl.textContent = mgState.kind === 'penalty' ? '¡Afuera / atajado!' : '¡Al aro, salió!';
+      }
+      // Achicar ligeramente la zona dorada y acelerar
+      const half = Math.max(6, 12 - mgState.shots.length * 1.1);
+      const center = 30 + Math.random() * 40;
+      mgState.targetMin = Math.round(center - half);
+      mgState.targetMax = Math.round(center + half);
+      mgState.speed += 14;
+      renderMinigameUI();
+
+      if (mgState.shots.length >= 5) {
+        mgState.finished = true;
+        stopMinigameLoop();
+        btnMgShoot.disabled = true;
+        const res = engine.completeMinigame ? engine.completeMinigame(mgState.kind, mgState.hits, 5) : { prize: 0, newBest: false, firstToday: false };
+        mgFeedbackEl.classList.remove('err');
+        mgFeedbackEl.textContent =
+          '¡Terminaste! ' + mgState.hits + '/5' +
+          (res.firstToday ? ' · Premio hoy: +$' + res.prize : ' · Récord: ' + (res.best || mgState.hits) + '/5') +
+          (res.newBest ? ' 🏆 ¡NUEVO RÉCORD!' : '');
+      }
+    }
+
+    function startMinigameModal(kind) {
+      stopMinigameLoop();
+      mgState = {
+        kind: kind === 'penalty' ? 'penalty' : 'hoops',
+        pos: 5,
+        dir: 1,
+        speed: 78,
+        targetMin: 38,
+        targetMax: 62,
+        shots: [],
+        hits: 0,
+        finished: false,
+        lastTs: performance.now()
+      };
+      mgTitle.textContent = mgState.kind === 'penalty' ? '⚽ Penales · Cancha Norte' : '🏀 Tiros Libres · Fangio';
+      mgSubtitle.textContent = 'Frená la barra en la zona dorada (5 intentos)';
+      mgFeedbackEl.classList.remove('err');
+      mgFeedbackEl.textContent = '¡Apretá Espacio o el botón cuando pase por el dorado!';
+      btnMgShoot.disabled = false;
+      renderMinigameUI();
+      minigameModal.classList.remove('hidden');
+      updateLock();
+      mgRaf = requestAnimationFrame(tickMinigame);
+    }
+
+    function closeMinigameModal() {
+      stopMinigameLoop();
+      mgState = null;
+      minigameModal.classList.add('hidden');
+      updateLock();
     }
 
     function togglePhone() {
@@ -984,6 +1834,73 @@ window.UNLaM = window.UNLaM || {};
         '<div class="bag-stat-card">⚡ Sueño<br><strong>' + st.energy + '%</strong></div>' +
         '<div class="bag-stat-card">🚽 Baño<br><strong>' + st.bladder + '%</strong></div>';
       bagItems.innerHTML = '';
+      const sExtra = engine.getStoryState ? engine.getStoryState() : null;
+      if (sExtra) {
+        const extraRow = document.createElement('div');
+        extraRow.className = 'bag-item';
+        extraRow.innerHTML = '<span>🏅 Pines dorados UNLaM</span><strong>' + (sExtra.pinsCount || 0) + ' / ' + (sExtra.pinsTotal || 12) + '</strong>';
+        bagItems.appendChild(extraRow);
+        if (st.bankBalance > 0) {
+          const bkRow = document.createElement('div');
+          bkRow.className = 'bag-item';
+          bkRow.innerHTML = '<span>🏦 Plazo Fijo UNLaM (+8%/día)</span><strong>' + st.bankBalanceFormatted + '</strong>';
+          bagItems.appendChild(bkRow);
+        }
+        if (sExtra.trucoWins > 0) {
+          const trRow = document.createElement('div');
+          trRow.className = 'bag-item';
+          trRow.innerHTML = '<span>🃏 Victorias Truco</span><strong>' + sExtra.trucoWins + '</strong>';
+          bagItems.appendChild(trRow);
+        }
+        if (sExtra.levelInfo) {
+          const lvRow = document.createElement('div');
+          lvRow.className = 'bag-item';
+          lvRow.innerHTML = '<span>⭐ Nivel ' + sExtra.levelInfo.level + ' · ' + sExtra.levelInfo.title + '</span><strong>' + sExtra.levelInfo.xpInLevel + '/' + sExtra.levelInfo.xpNext + ' XP</strong>';
+          bagItems.appendChild(lvRow);
+        }
+        if (sExtra.pet && sExtra.pet.adopted) {
+          const petRow = document.createElement('div');
+          petRow.className = 'bag-item';
+          petRow.innerHTML = '<span>🐱 Mascota en tu depto</span><strong>' + sExtra.pet.name + '</strong>';
+          bagItems.appendChild(petRow);
+        }
+        if (sExtra.rhythmBest > 0) {
+          const rhRow = document.createElement('div');
+          rhRow.className = 'bag-item';
+          rhRow.innerHTML = '<span>🎵 Récord Ritmo Andén</span><strong>Ronda ' + sExtra.rhythmBest + '</strong>';
+          bagItems.appendChild(rhRow);
+        }
+        if (sExtra.club) {
+          const clRow = document.createElement('div');
+          clRow.className = 'bag-item';
+          clRow.innerHTML = '<span>' + sExtra.club.icon + ' ' + sExtra.club.name + '</span><strong>Activo</strong>';
+          bagItems.appendChild(clRow);
+        }
+        if (sExtra.streak && sExtra.streak.count > 0) {
+          const stRow = document.createElement('div');
+          stRow.className = 'bag-item';
+          stRow.innerHTML = '<span>🔥 Racha diaria de estudio</span><strong>' + sExtra.streak.count + ' día(s)</strong>';
+          bagItems.appendChild(stRow);
+        }
+        if (sExtra.memoryBest > 0) {
+          const mmRow = document.createElement('div');
+          mmRow.className = 'bag-item';
+          mmRow.innerHTML = '<span>🃏 Récord Memotest</span><strong>' + sExtra.memoryBest + ' mov.</strong>';
+          bagItems.appendChild(mmRow);
+        }
+        if (engine.isFitToday && engine.isFitToday()) {
+          const fitRow = document.createElement('div');
+          fitRow.className = 'bag-item';
+          fitRow.innerHTML = '<span>💪 Buff En Forma activo</span><strong>-35% gasto hoy</strong>';
+          bagItems.appendChild(fitRow);
+        }
+        if (sExtra.hoopsBest > 0) {
+          const hr = document.createElement('div');
+          hr.className = 'bag-item';
+          hr.innerHTML = '<span>🏀/⚽ Récord deporte</span><strong>' + sExtra.hoopsBest + ' / 5</strong>';
+          bagItems.appendChild(hr);
+        }
+      }
       if (st.hasMate) {
         const mateBar = document.createElement('div');
         mateBar.className = 'mate-action-bar';
@@ -1039,7 +1956,8 @@ window.UNLaM = window.UNLaM || {};
       hudClockIcon.textContent = state.phase.icon;
       hudClockTime.textContent = state.formatted;
       const weatherTxt = state.weather ? (' · ' + state.weather.icon + ' ' + state.weather.label) : '';
-      hudClockDay.textContent = 'Día ' + state.day + ' · ' + state.phase.label + weatherTxt;
+      const wkTxt = state.weekday ? (state.weekday.short + ' · ') : '';
+      hudClockDay.textContent = wkTxt + 'Día ' + state.day + (state.isWeekend ? ' 🎉' : '') + ' · ' + state.phase.label + weatherTxt;
       btnClockSpeed.textContent = state.speedMult === 0 ? '⏸' : (state.speedMult + 'x');
       hudClock.classList.remove('phase-dawn', 'phase-sunset', 'phase-night', 'phase-curfew');
       if (state.isCurfew || state.isCurfewWarning) {
@@ -1478,9 +2396,7 @@ window.UNLaM = window.UNLaM || {};
 
     // --- LISTENERS HUD Y MODALES ---
     document.getElementById('hud-avatar-btn').addEventListener('click', function () { ns.Audio.playClick(); openCreator(); });
-    document.getElementById('btn-char').addEventListener('click', function () { ns.Audio.playClick(); openCreator(); });
     document.getElementById('hud-quest').addEventListener('click', function () { ns.Audio.playClick(); toggleJournal(); });
-    document.getElementById('btn-journal').addEventListener('click', function () { ns.Audio.playClick(); toggleJournal(); });
     document.getElementById('btn-phone').addEventListener('click', function () { ns.Audio.playClick(); togglePhone(); });
     document.getElementById('btn-phone-close').addEventListener('click', function () { ns.Audio.playClick(); phoneModal.classList.add('hidden'); updateLock(); });
     tabKFeed.addEventListener('click', function () { ns.Audio.playClick(); phoneTab = 'feed'; activeChatId = null; renderPhone(engine.getKovacState()); });
@@ -1504,15 +2420,30 @@ window.UNLaM = window.UNLaM || {};
       });
     }
     document.getElementById('btn-journal-close').addEventListener('click', function () { ns.Audio.playClick(); journalModal.classList.add('hidden'); updateLock(); });
-    document.getElementById('btn-journal-save').addEventListener('click', function () { ns.Audio.playInteract(); engine.saveGame(false); });
     document.getElementById('btn-save').addEventListener('click', function () { ns.Audio.playInteract(); engine.saveGame(false); });
+    if (tabChapters) {
+      tabChapters.addEventListener('click', function () { ns.Audio.playClick(); journalTab = 'chapters'; renderJournal(engine.getStoryState()); });
+    }
     tabQuests.addEventListener('click', function () { ns.Audio.playClick(); journalTab = 'quests'; renderJournal(engine.getStoryState()); });
     tabBonds.addEventListener('click', function () { ns.Audio.playClick(); journalTab = 'bonds'; renderJournal(engine.getStoryState()); });
     if (tabAchievements) {
       tabAchievements.addEventListener('click', function () { ns.Audio.playClick(); journalTab = 'achievements'; renderJournal(engine.getStoryState()); });
     }
+    if (btnGoRestart) {
+      btnGoRestart.addEventListener('click', function () {
+        ns.Audio.playInteract();
+        if (gameoverModal) gameoverModal.classList.add('hidden');
+        if (engine.resetNewGame) engine.resetNewGame(charCfg);
+        updateClockUI(engine.getClockState());
+        updateNeedsUI(engine.getNeedsState());
+        updateAcademicsUI(engine.getAcademicsState());
+        updateStoryUI(engine.getStoryState());
+        updateKovacUI(engine.getKovacState ? engine.getKovacState() : null);
+        updateLock();
+        showBanner('🔄 Nueva partida iniciada', '¡Suerte en este nuevo intento del Ingreso!');
+      });
+    }
     document.getElementById('hud-course').addEventListener('click', function () { ns.Audio.playClick(); toggleAcademics(); });
-    document.getElementById('btn-academics').addEventListener('click', function () { ns.Audio.playClick(); toggleAcademics(); });
     document.getElementById('btn-academics-close').addEventListener('click', function () { ns.Audio.playClick(); academicsModal.classList.add('hidden'); updateLock(); });
     document.getElementById('btn-study-close').addEventListener('click', function () { ns.Audio.playClick(); studyModal.classList.add('hidden'); updateLock(); });
     document.getElementById('btn-bag').addEventListener('click', function () { ns.Audio.playClick(); toggleBag(); });
@@ -1524,16 +2455,43 @@ window.UNLaM = window.UNLaM || {};
       ns.Audio.toggleMute();
       updateSoundIcon();
     });
+    if (btnMusic) {
+      btnMusic.addEventListener('click', function () {
+        const on = ns.Audio.toggleMusic ? ns.Audio.toggleMusic() : false;
+        btnMusic.classList.toggle('music-on', on);
+      });
+    }
+    if (btnMgShoot) btnMgShoot.addEventListener('click', shootMinigame);
+    if (btnMgClose) btnMgClose.addEventListener('click', closeMinigameModal);
+    if (btnArcadeClose) btnArcadeClose.addEventListener('click', closeArcadeModal);
+    if (btnVicContinue) {
+      btnVicContinue.addEventListener('click', function () {
+        ns.Audio.playInteract();
+        if (victoryModal) victoryModal.classList.add('hidden');
+        updateLock();
+        showBanner('🎓 ¡Modo libre activo!', 'Podés completar capítulos, pines, logros y relaciones.');
+      });
+    }
+    if (btnVicRestart) {
+      btnVicRestart.addEventListener('click', function () {
+        ns.Audio.playInteract();
+        if (victoryModal) victoryModal.classList.add('hidden');
+        if (engine.resetNewGame) engine.resetNewGame(charCfg);
+        updateClockUI(engine.getClockState());
+        updateNeedsUI(engine.getNeedsState());
+        updateAcademicsUI(engine.getAcademicsState());
+        updateStoryUI(engine.getStoryState());
+        updateKovacUI(engine.getKovacState ? engine.getKovacState() : null);
+        updateLock();
+        showBanner('🔄 Nueva partida iniciada', '¡Arrancás de nuevo en tu departamento!');
+      });
+    }
     document.getElementById('btn-help').addEventListener('click', function () {
       ns.Audio.playClick();
       helpModal.classList.remove('hidden');
       updateLock();
     });
     document.getElementById('btn-help-close').addEventListener('click', function () {
-      helpModal.classList.add('hidden');
-      updateLock();
-    });
-    document.getElementById('btn-help-ok').addEventListener('click', function () {
       helpModal.classList.add('hidden');
       updateLock();
     });
@@ -1546,10 +2504,6 @@ window.UNLaM = window.UNLaM || {};
       engine.cycleTimeSpeed();
     });
     document.getElementById('btn-home-close').addEventListener('click', function () {
-      ns.Audio.playClick();
-      closeHomeModal(true);
-    });
-    document.getElementById('btn-home-stay').addEventListener('click', function () {
       ns.Audio.playClick();
       closeHomeModal(true);
     });
@@ -1595,35 +2549,50 @@ window.UNLaM = window.UNLaM || {};
     fastTravelBtn.addEventListener('click', function () {
       if (!selectedEntry) return;
       const st = engine.getClockState();
-      if (selectedEntry.sceneId !== 'departamento' && st && !st.isCampusOpen) {
+      const nonCampus = new Set(['departamento', 'plaza_san_justo', 'bar_san_justo', 'arcade_san_justo', 'shopping_san_justo', 'estacion_san_justo', 'parque_san_justo', 'casa_amigo']);
+      if (!nonCampus.has(selectedEntry.sceneId) && st && !st.isCampusOpen) {
         closeMap();
-        openDialogue('UNLaM cerrada', 'La facultad está cerrada hasta las 05:00. Podés dormir en tu departamento o pasar el tiempo para ir más tarde.');
+        openDialogue('UNLaM cerrada', 'La facultad está cerrada hasta las 05:00. Podés dormir en tu departamento o ir a algún lugar de San Justo.');
         return;
       }
       closeMap();
       engine.fastTravel(selectedEntry);
     });
 
-    // Controles táctiles en dispositivos con pantalla táctil
-    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
-      document.getElementById('touch-controls').classList.remove('hidden');
+    // Controles táctiles en dispositivos táctiles o pantallas angostas
+    const touchControlsEl = document.getElementById('touch-controls');
+    const isMobileViewport = ('ontouchstart' in window) ||
+      (navigator.maxTouchPoints > 0) ||
+      (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+      window.innerWidth <= 760;
+    if (isMobileViewport && touchControlsEl) {
+      touchControlsEl.classList.remove('hidden');
+      touchControlsEl.classList.add('controls-hidden');
       document.querySelectorAll('.dpad-btn').forEach(function (btn) {
         const dir = btn.getAttribute('data-dir');
-        const set = function (v, ev) { ev.preventDefault(); engine.setTouchDir(dir, v); };
-        btn.addEventListener('touchstart', function (e) { set(true, e); }, { passive: false });
-        btn.addEventListener('touchend', function (e) { set(false, e); });
-        btn.addEventListener('mousedown', function (e) { set(true, e); });
-        btn.addEventListener('mouseup', function (e) { set(false, e); });
-        btn.addEventListener('mouseleave', function (e) { set(false, e); });
+        const set = function (v, ev) { if (ev) ev.preventDefault(); engine.setTouchDir(dir, v); };
+        btn.addEventListener('pointerdown', function (e) { set(true, e); });
+        btn.addEventListener('pointerup', function (e) { set(false, e); });
+        btn.addEventListener('pointercancel', function (e) { set(false, e); });
+        btn.addEventListener('pointerleave', function (e) { set(false, e); });
       });
       const runBtn = document.getElementById('touch-run');
-      runBtn.addEventListener('touchstart', function (e) { e.preventDefault(); engine.setTouchDir('run', true); }, { passive: false });
-      runBtn.addEventListener('touchend', function () { engine.setTouchDir('run', false); });
+      if (runBtn) {
+        runBtn.addEventListener('pointerdown', function (e) { e.preventDefault(); engine.setTouchDir('run', true); });
+        runBtn.addEventListener('pointerup', function () { engine.setTouchDir('run', false); });
+        runBtn.addEventListener('pointercancel', function () { engine.setTouchDir('run', false); });
+        runBtn.addEventListener('pointerleave', function () { engine.setTouchDir('run', false); });
+      }
       document.getElementById('touch-interact').addEventListener('click', function () {
         if (dialogueOpen) closeDialogue();
         else engine.triggerInteract();
       });
     }
+    interactHint.addEventListener('click', function () {
+      if (started && !dialogueOpen) {
+        engine.triggerInteract();
+      }
+    });
 
     updateSoundIcon();
     refreshCreatorUI();
@@ -1642,6 +2611,8 @@ window.UNLaM = window.UNLaM || {};
       onStoryUpdate: updateStoryUI,
       onKovacUpdate: updateKovacUI,
       onStartClass: startClassModal,
+      onStartMinigame: startMinigameModal,
+      onStartArcade: startArcadeModal,
       onBanner: showBanner,
       onClockUpdate: updateClockUI,
       onNeedsUpdate: updateNeedsUI,
@@ -1658,6 +2629,7 @@ window.UNLaM = window.UNLaM || {};
       onGuardCatch: function (speaker, text, onDone) {
         openDialogue(speaker, text, onDone);
       },
+      onGameOver: showGameOverModal,
       onHintChange: function (text) {
         if (text && !dialogueOpen && started) {
           interactHintText.textContent = text;
@@ -1667,6 +2639,9 @@ window.UNLaM = window.UNLaM || {};
         }
       },
       handleGlobalKey: function (e) {
+        if (gameoverModal && !gameoverModal.classList.contains('hidden')) {
+          return true;
+        }
         // No interceptar teclas mientras escribe en inputs
         const tag = (e.target && e.target.tagName) || '';
         const typing = tag === 'INPUT' || tag === 'TEXTAREA';
@@ -1694,6 +2669,9 @@ window.UNLaM = window.UNLaM || {};
         if (e.code === 'Escape') {
           if (!examModal.classList.contains('hidden')) return true; // no cancelar examen en curso
           if (!classModal.classList.contains('hidden')) return true; // no cancelar clase en curso
+          if (!minigameModal.classList.contains('hidden')) { closeMinigameModal(); return true; }
+          if (arcadeModal && !arcadeModal.classList.contains('hidden')) { closeArcadeModal(); return true; }
+          if (victoryModal && !victoryModal.classList.contains('hidden')) { victoryModal.classList.add('hidden'); updateLock(); return true; }
           if (!phoneModal.classList.contains('hidden')) { phoneModal.classList.add('hidden'); updateLock(); return true; }
           if (!journalModal.classList.contains('hidden')) { journalModal.classList.add('hidden'); updateLock(); return true; }
           if (!studyModal.classList.contains('hidden')) { studyModal.classList.add('hidden'); updateLock(); return true; }
@@ -1707,8 +2685,20 @@ window.UNLaM = window.UNLaM || {};
           return false;
         }
         if (typing) return false;
+        if (!minigameModal.classList.contains('hidden')) {
+          if (!e.repeat && (e.code === 'Space' || e.code === 'KeyE' || e.code === 'Enter')) {
+            e.preventDefault();
+            shootMinigame();
+          }
+          return true;
+        }
         if (!examModal.classList.contains('hidden') || !classModal.classList.contains('hidden')) return true;
 
+        if (e.code === 'KeyF' && started && creatorModal.classList.contains('hidden') && !dialogueOpen && mapModal.classList.contains('hidden')) {
+          e.preventDefault();
+          if (engine.takeCampusPhoto) engine.takeCampusPhoto();
+          return true;
+        }
         if (e.code === 'KeyP' && started && creatorModal.classList.contains('hidden')) {
           e.preventDefault();
           togglePhone();
